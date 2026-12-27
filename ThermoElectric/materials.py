@@ -1,0 +1,141 @@
+"""Material parameters. Presets carry their sources; build a ``Material`` to study something else."""
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+
+from .bands import Band, EllipsoidalBand
+from .constants import K_B
+
+
+@dataclass(frozen=True)
+class IntervalleyPhonon:
+    """One intervalley phonon branch.
+
+    coupling : D_t K in eV/m; temperature : phonon energy / k_B in K; final_valleys : equivalent valleys reached.
+    """
+
+    coupling: float
+    temperature: float
+    final_valleys: int
+
+
+@dataclass(frozen=True)
+class Material:
+    """Everything the scattering models need to know about a semiconductor.
+
+    Only ``band`` and ``dielectric_constant`` are always needed. The other fields are read by the mechanism that
+    uses them, which raises a clear error if one is missing.
+
+    Attributes
+    ----------
+    name : str
+    band : Band
+        Band that carries the current.
+    dielectric_constant : float
+        Static relative permittivity.
+    carrier : {"n", "p"}
+        Sets the sign of the Seebeck coefficient.
+    mass_density : float
+        kg/m^3.
+    sound_velocity : float
+        Longitudinal sound velocity, m/s.
+    acoustic_deformation_potential : float
+        eV.
+    valence_deformation_potential : float
+        Optional second deformation potential (eV) of the Ravich nonparabolic correction.
+    intervalley_phonons : tuple of IntervalleyPhonon
+    lattice_constant : float
+        Conventional cubic cell edge, m.
+    alloy_fraction, alloy_potential : float
+        Atomic fraction x and alloy scattering potential in eV.
+    gap : (float, float, float)
+        Varshni parameters E_g(0) in eV, A in eV/K, B in K.
+    hole_dos_mass : float
+        Density-of-states mass of the opposite band (units of m_e), used for the intrinsic density only.
+    """
+
+    name: str
+    band: Band
+    dielectric_constant: float
+    carrier: str = "n"
+    mass_density: float | None = None
+    sound_velocity: float | None = None
+    acoustic_deformation_potential: float | None = None
+    valence_deformation_potential: float | None = None
+    intervalley_phonons: tuple[IntervalleyPhonon, ...] = field(default=())
+    lattice_constant: float | None = None
+    alloy_fraction: float = 0.0
+    alloy_potential: float | None = None
+    gap: tuple[float, float, float] | None = None
+    hole_dos_mass: float | None = None
+
+    def __post_init__(self):
+        if self.carrier not in ("n", "p"):
+            raise ValueError("carrier must be 'n' or 'p'")
+
+    def with_(self, **changes):
+        """Copy of this material with some fields replaced."""
+        return replace(self, **changes)
+
+    def need(self, *names):
+        """Return the named fields; raise if one is not set."""
+        missing = [n for n in names if getattr(self, n) is None or (isinstance(getattr(self, n), tuple) and not getattr(self, n))]
+        if missing:
+            raise ValueError(f"material {self.name!r} needs {', '.join(missing)} for this scattering mechanism")
+        return tuple(getattr(self, n) for n in names)
+
+    def band_gap(self, temperature):
+        """Varshni band gap in eV."""
+        (e0, a, b), = self.need("gap")
+        t = np.asarray(temperature, dtype=float)
+        return e0 - a * t ** 2 / (t + b)
+
+    def intrinsic_density(self, temperature):
+        """Intrinsic carrier density in 1/m^3, parabolic bands and Boltzmann statistics.
+
+        Band-gap narrowing at heavy doping is not included.
+        """
+        from .constants import HBAR_J, M_E, Q
+        mh, = self.need("hole_dos_mass")
+        t = np.asarray(temperature, dtype=float)
+        mc = self.band.scattering_mass(1e-4) / M_E * self.band.valleys ** (2 / 3)
+        nc, nv = (2 * (m * M_E * K_B * Q * t / (2 * np.pi * HBAR_J ** 2)) ** 1.5 for m in (mc, mh))
+        return np.sqrt(nc * nv) * np.exp(-self.band_gap(t) / (2 * K_B * t))
+
+
+#: Six f- and g-type branches for electrons in silicon: Jacoboni & Reggiani, Rev. Mod. Phys. 55, 645 (1983), Table VI.
+SILICON_INTERVALLEY = (
+    IntervalleyPhonon(0.5e10, 140, 1), IntervalleyPhonon(0.8e10, 215, 1), IntervalleyPhonon(11e10, 720, 1),
+    IntervalleyPhonon(0.3e10, 220, 4), IntervalleyPhonon(2e10, 550, 4), IntervalleyPhonon(2e10, 685, 4),
+)
+
+
+def silicon(alpha=0.5):
+    """n-type silicon.
+
+    Masses 0.98 and 0.19 m_e, six valleys. Phonons: Jacoboni & Reggiani, Rev. Mod. Phys. 55, 645 (1983)
+    (9.0 eV acoustic potential, 9.0 km/s, six intervalley branches). Gap: Varshni fit 1.17 eV, 4.73e-4 eV/K, 636 K.
+    """
+    return Material(
+        name="Si", band=EllipsoidalBand(0.98, 0.19, 6, alpha), dielectric_constant=11.7, mass_density=2329.0,
+        sound_velocity=9.0e3, acoustic_deformation_potential=9.0, intervalley_phonons=SILICON_INTERVALLEY,
+        lattice_constant=5.431e-10, gap=(1.17, 4.73e-4, 636.0), hole_dos_mass=1.0,
+    )
+
+
+def silicon_germanium(x, alloy_potential=1.17, alpha=0.5):
+    """n-type relaxed Si(1-x)Ge(x) with silicon-like valleys, for x below 0.85.
+
+    Composition formulas for density, permittivity and lattice constant follow Hosseini et al., Nanomaterials 11,
+    2591 (2021), and the references there. The default alloy potential, 1.17 eV, is a one-parameter fit to 15 measured
+    conductivities of Si0.7Ge0.3 (Vining 1991, see ``datasets.sige_vining``). It belongs to the prefactor and cell
+    volume of ``AlloyDisorder``; with the prefactor used in that paper the same strength is about 0.7 eV.
+    """
+    if not 0 <= x < 0.85:
+        raise ValueError("the silicon-like conduction band holds for 0 <= x < 0.85")
+    return silicon(alpha).with_(
+        name=f"Si{1 - x:.2f}Ge{x:.2f}", dielectric_constant=11.7 + 4.5 * x,
+        mass_density=2329.0 + 3493.0 * x - 499.0 * x ** 2,
+        lattice_constant=(5.431 + 0.2 * x + 0.027 * x ** 2) * 1e-10,
+        alloy_fraction=x, alloy_potential=alloy_potential, gap=None, hole_dos_mass=None,
+    )

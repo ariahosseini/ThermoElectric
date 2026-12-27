@@ -1,21 +1,10 @@
-# Sample Package Data
+# Data
 
-This directory contains sample additional data you may want to include with your package.
-This is a place where non-code related additional information (such as data files, molecular structures,  etc.) can 
-go that you want to ship alongside your code.
+Load these with `ThermoElectric.datasets`, which converts them to SI units.
 
-Please note that it is not recommended to place large files in your git directory. If your project requires files larger
-than a few megabytes in size it is recommended to host these files elsewhere. This is especially true for binary files
-as the `git` structure is unable to correctly take updates to these files and will store a complete copy of every version
-in your `git` history which can quickly add up. As a note most `git` hosting services like GitHub have a 1 GB per repository
-cap.
-
-## Including package data
-
-Modify your package's `setup.py` file and the `setup()` command. Include the 
-[`package_data`](http://setuptools.readthedocs.io/en/latest/setuptools.html#basic-use) keyword and point it at the 
-correct files.
-
-## Manifest
-
-* `look_and_say.dat`: first entries of the "Look and Say" integer series, sequence [A005150](https://oeis.org/A005150)
+| Folder | Content | Source |
+|---|---|---|
+| `si_sic` | Resistivity, conductivity, Seebeck coefficient and Hall carrier density of P-doped Si with 0, 1 and 5 % SiC, 320–1220 K, smoothed | Hosseini et al., arXiv:2110.13375 |
+| `si_dft` | VASP `DOSCAR` and `EIGENVAL` of silicon | made for the 2021 papers |
+| `sige` | Conductivity and Seebeck coefficient of n-type Si₀.₇Ge₀.₃ at three doping levels | Vining, J. Appl. Phys. 69, 331 (1991), read from Fig. 5 of Hosseini et al., Nanomaterials 11, 2591 (2021), with an error of about 2 % |
+| `published_2021` | Grain-boundary and SiC-inclusion lifetimes of the 2021 silicon model, averaged at equal energy | `archive/2021/Exp-00-Si-Nanocomposite/Lifetime_Data` |

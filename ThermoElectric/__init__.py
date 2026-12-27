@@ -1,17 +1,47 @@
-"""A Python Tool for Design of High ZT Nanoengineered Thermoelectrics"""
+"""ThermoElectric: electron transport in bulk and nanostructured thermoelectric materials."""
+from . import constants, datasets, effective_medium, io
+from .bands import Band, EllipsoidalBand, TabulatedBand
+from .carriers import (
+    CarrierState,
+    carrier_density,
+    carrier_state,
+    debye_length,
+    fermi_level,
+    screening_length,
+    total_density,
+)
+from .fermi import fermi_dirac, fermi_integral, fermi_window
+from .filtering import PhenomenologicalFilter, best_threshold, ideal_filtering
+from .fitting import FitResult, fit_conductivity
+from .materials import IntervalleyPhonon, Material, silicon, silicon_germanium
+from .scattering import *  # noqa: F401,F403
+from .scattering import __all__ as _scattering
+from .transport import TransportModel, TransportResult, bulk_silicon_model, coefficients, combine_bands
 
-# Add imports here
-from .functions import *
-from .bte_solver import *
-from .util import *
-from .lifetime import *
-from .io import *
-from .visualize import *
-from .accum import *
+__version__ = "2.0.0"
 
-# Handle versioneer
-from ._version import get_versions
-versions = get_versions()
-__version__ = versions['version']
-__git_revision__ = versions['full-revisionid']
-del get_versions, versions
+__all__ = ["Band", "CarrierState", "EllipsoidalBand", "FitResult", "IntervalleyPhonon", "Material",
+           "PhenomenologicalFilter", "TabulatedBand", "TransportModel", "TransportResult", "best_threshold",
+           "bulk_silicon_model", "carrier_density", "carrier_state", "coefficients", "combine_bands", "constants",
+           "datasets", "debye_length", "effective_medium", "fermi_dirac", "fermi_integral", "fermi_level",
+           "fermi_window", "fit_conductivity", "ideal_filtering", "io", "screening_length", "silicon",
+           "silicon_germanium", "total_density", *_scattering]
+
+_RENAMED = {     # names of version 1 and their replacements
+    "analytical_dos": "EllipsoidalBand(...).dos", "analytical_group_velocity": "EllipsoidalBand(...).velocity",
+    "band_gap": "Material.band_gap", "band_structure": "io.read_eigenval", "electron_density": "io.read_doscar",
+    "carrier_concentration": "io.read_measurements and io.smooth", "electrical_properties": "TransportModel.solve",
+    "fermi_distribution": "fermi_dirac and fermi_window", "fermi_self_consistent": "fermi_level",
+    "group_velocity": "TabulatedBand", "filtering_effect": "ideal_filtering", "phenomenological": "PhenomenologicalFilter",
+    "matthiessen": "TransportModel, which adds the rates", "calculate_phonon_lifetime": "AcousticPhonons",
+    "calculate_screened_coulomb_lifetime": "IonizedImpurities",
+    "calculate_screened_coulomb_lifetime_brook_herring": "IonizedImpurities",
+    "calculate_unscreened_coulomb_lifetime": "IonizedImpurities",
+    "calculate_inf_cylinder_scattering": "CylindricalInclusions", "tau_spherical": "SphericalInclusions",
+}
+
+
+def __getattr__(name):
+    if name in _RENAMED:
+        raise AttributeError(f"{name} belongs to version 1. In version 2 use {_RENAMED[name]}; see CHANGELOG.md")
+    raise AttributeError(f"module 'ThermoElectric' has no attribute {name!r}")

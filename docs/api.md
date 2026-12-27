@@ -1,0 +1,80 @@
+# API
+
+## Transport
+
+```{eval-rst}
+.. automodule:: ThermoElectric.transport
+   :members:
+```
+
+## Materials and bands
+
+```{eval-rst}
+.. automodule:: ThermoElectric.materials
+   :members:
+
+.. automodule:: ThermoElectric.bands
+   :members:
+```
+
+## Carriers
+
+```{eval-rst}
+.. automodule:: ThermoElectric.carriers
+   :members:
+
+.. automodule:: ThermoElectric.fermi
+   :members:
+```
+
+## Scattering
+
+```{eval-rst}
+.. automodule:: ThermoElectric.scattering.base
+   :members:
+
+.. automodule:: ThermoElectric.scattering.phonons
+   :members:
+
+.. automodule:: ThermoElectric.scattering.impurities
+   :members:
+
+.. automodule:: ThermoElectric.scattering.alloy
+   :members:
+
+.. automodule:: ThermoElectric.scattering.inclusions
+   :members:
+
+.. automodule:: ThermoElectric.scattering.boundaries
+   :members:
+```
+
+## Filtering, porosity and fitting
+
+```{eval-rst}
+.. automodule:: ThermoElectric.filtering
+   :members:
+
+.. automodule:: ThermoElectric.effective_medium
+   :members:
+
+.. automodule:: ThermoElectric.fitting
+   :members:
+```
+
+## Data and files
+
+```{eval-rst}
+.. automodule:: ThermoElectric.datasets
+   :members:
+
+.. automodule:: ThermoElectric.io
+   :members:
+```
+
+## The 2021 silicon model
+
+```{eval-rst}
+.. automodule:: ThermoElectric.published
+   :members:
+```

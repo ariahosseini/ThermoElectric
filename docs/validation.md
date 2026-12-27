@@ -48,10 +48,11 @@ conductivity falls faster with temperature than the model. The density is known 
 
 ## Inclusions
 
-![Lifetime for spheres as a function of the barrier](images/validation_inclusions.png)
+![Scattering rate of spheres against the height of the barrier or depth of the well](images/validation_inclusions.png)
 
-The exact solution joins the Born approximation for weak barriers and the hard-wall limit for high ones. For 4 nm spheres
-the two begin to part at about 30 meV.
+For weak barriers and wells, the exact solution joins the Born approximation. For 4 nm spheres the two begin to part at about
+30 meV. High barriers approach the hard-wall limit. Wells have resonances, where an electron is nearly trapped inside; the Born
+approximation does not contain them.
 
 ## Limiting cases in the test suite
 

@@ -1,6 +1,7 @@
 """Draw the figures of the theory section in the README (docs/images)."""
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import LinearSegmentedColormap
 from validation_figures import AQUA, BLUE, INK, ORANGE, OUT
 
 import ThermoElectric as te
@@ -44,7 +45,7 @@ def fermi_level():
         n = np.interp(t, d["temperature"], d["density"])
         a.plot(t, n / 1e26, color=color, label=label)
         b.plot(t, [te.fermi_level(band, x, y) for x, y in zip(n, t)], color=color)
-    a.set(xlabel="Temperature (K)", ylabel="Carrier density (10$^{20}$ cm$^{-3}$)", ylim=(0, None),
+    a.set(xlabel="Temperature (K)", ylabel="Carrier density (10$^{20}$ cm$^{-3}$)",
           title="Measured (Hall effect)")
     b.set(xlabel="Temperature (K)", ylabel="Fermi level from the band edge (eV)", title="Calculated")
     a.legend(fontsize=9)
@@ -65,23 +66,30 @@ def screening():
 
 
 def lifetimes():
-    fig, axes = plt.subplots(1, 2, figsize=(10, 3.9), sharey=True)
-    base = [te.AcousticPhonons(), te.IntervalleyPhonons(), te.IonizedImpurities()]
-    extra = [te.SphericalInclusions(4e-9, 0.05, 4.05), te.GrainBoundaries(50e-9)]
-    colors = {"acoustic phonons": BLUE, "intervalley phonons": ORANGE, "ionized impurities": AQUA, "alloy disorder": GOLD,
-              "spherical inclusions": PINK, "grain boundaries": "#008a17"}
+    """Lifetimes on logarithmic axes, and the share of each mechanism in the total rate."""
+    model = te.TransportModel(te.silicon_germanium(0.2), [
+        te.IonizedImpurities(), te.AlloyDisorder(), te.IntervalleyPhonons(), te.AcousticPhonons(), te.GrainBoundaries(50e-9),
+        te.SphericalInclusions(4e-9, 0.05, 4.05)])
+    s = model.state(500, 1e26)
+    keep = s.energy > 0.004
+    e, rates = s.energy[keep], {k: v[keep] for k, v in model.rates(s).items()}
+    total = sum(rates.values())
     names = {"spherical inclusions": "pores, 4 nm radius, 5 %", "grain boundaries": "grains, 50 nm"}
-    for ax, material, more in ((axes[0], te.silicon(), []), (axes[1], te.silicon_germanium(0.2), [te.AlloyDisorder()])):
-        model = te.TransportModel(material, base + more + extra)
-        s = model.state(500, 1e26)
-        for name, rate in model.rates(s).items():
-            ax.semilogy(s.energy[1:], 1e15 / rate[1:], color=colors[name], label=names.get(name, name))
-        ax.semilogy(s.energy[1:], 1e15 * model.lifetime(s)[1:], color=INK, ls="--", label="all together")
-        ax.set(xlabel="Electron energy (eV)", xlim=(0, 0.6), ylim=(3, 1e4))
-    axes[0].set(ylabel="Lifetime (fs)", title="Si, 500 K, 10$^{20}$ cm$^{-3}$")
-    axes[1].set_title("Si$_{0.8}$Ge$_{0.2}$, 500 K, 10$^{20}$ cm$^{-3}$")
-    fig.legend(*axes[1].get_legend_handles_labels(), loc="outside right center", fontsize=9)
+    colors = [AQUA, GOLD, ORANGE, BLUE, "#008a17", PINK]
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(11, 4.1))
+    for (name, rate), color in zip(rates.items(), colors):
+        a.loglog(e, 1e15 / rate, color=color, label=names.get(name, name))
+    a.loglog(e, 1e15 / total, color=INK, ls="--", label="all together")
+    a.set(xlabel="Electron energy (eV)", ylabel="Lifetime (fs)", xlim=(0.005, 1), ylim=(3, 1500), title="Lifetimes")
+    b.stackplot(e, [100 * r / total for r in rates.values()], colors=colors, edgecolor="white", linewidth=1)
+    b.set(xlabel="Electron energy (eV)", ylabel="Share of all scattering (%)", xlim=(0.004, 0.6), ylim=(0, 100),
+          title="Which mechanism scatters most?")
+    fig.suptitle("Si$_{0.8}$Ge$_{0.2}$ at 500 K, 10$^{20}$ cm$^{-3}$")
+    fig.legend(*a.get_legend_handles_labels(), loc="outside right center", fontsize=9)
     save(fig, "lifetimes")
+    for x in (0.02, 0.1, 0.3):
+        print(f"{x} eV:", {k: round(float(np.interp(x, e, 100 * r / total))) for k, r in rates.items()})
 
 
 def sample():
@@ -102,37 +110,77 @@ def sample():
         ax.plot(t, getattr(bulk, key) * scale, color=BLUE, label="nothing fitted")
         ax.plot(t, getattr(fit.prediction, key) * scale, color=ORANGE, label="one parameter fitted to the conductivity")
         ax.set(xlabel="Temperature (K)", ylabel=label)
-    axes[0].set_ylim(0, 5)
+    axes[0].set(yscale="log", ylim=(0.5, 8))
+    axes[0].set_yticks([0.5, 1, 2, 4, 8], ["0.5", "1", "2", "4", "8"])
+    axes[0].minorticks_off()
     axes[0].legend(fontsize=9)
     save(fig, "sample")
 
 
 def pores():
-    n = np.logspace(25, 27, 17)
-    bulk = te.bulk_silicon_model()
-    phi, medium = 0.05, te.effective_medium
-    cases = (("spheres, 3 nm radius", te.SphericalInclusions(3e-9, phi, 4.05), medium.spheres, BLUE, "-"),
-             ("cylinders, 2 nm radius", te.CylindricalInclusions(2e-9, phi, 4.05), medium.cylinders_across, ORANGE, "-"),
-             ("any convex shape, volume/surface 1 nm", te.ConvexPores(1e-9, phi), medium.spheres, AQUA, "--"))
-    fig, axes = plt.subplots(2, 2, figsize=(10, 7), sharex=True)
-    for column, t in zip(axes.T, (500, 1000)):
-        r = bulk.solve(t, n)
-        column[0].axhline(1, color=INK, label="no pores")
-        column[1].semilogx(n / 1e6, r.power_factor * 1e3, color=INK)
-        for label, pore, factor, color, style in cases:
-            porous = bulk.with_(pore).solve(t, n).scaled(factor(phi))
-            column[0].semilogx(n / 1e6, porous.seebeck / r.seebeck, color=color, ls=style, label=label)
-            column[1].semilogx(n / 1e6, porous.power_factor * 1e3, color=color, ls=style)
-        best = [te.best_threshold(bulk, t, x)[1] * 1e3 for x in n]
-        column[1].semilogx(n / 1e6, best, color="#777777", ls=":", label="bound with ideal filtering, no pores")
-        column[0].set(title=f"{t} K", ylim=(0.95, 1.05))
-        column[1].set(xlabel=CM3, ylim=(0, None))
-    axes[0, 0].set_ylabel("Seebeck coefficient / without pores")
-    axes[1, 0].set_ylabel("Power factor (mW m$^{-1}$ K$^{-2}$)")
-    axes[0, 0].legend(fontsize=9)
-    axes[1, 0].legend(fontsize=9)
-    fig.suptitle("Silicon with 5 % pores")
+    """Power factor of porous silicon against doping, and against the pore radius."""
+    bulk, medium, barrier, t = te.bulk_silicon_model(), te.effective_medium, 4.05, 500
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    n = np.logspace(25, 27, 25)
+    a.semilogx(n / 1e6, bulk.solve(t, n).power_factor * 1e3, color=INK, label="no pores")
+    for label, pore, factor, color in (
+            ("spheres, 3 nm radius", te.SphericalInclusions(3e-9, 0.05, barrier), medium.spheres, BLUE),
+            ("cylinders, 2 nm radius", te.CylindricalInclusions(2e-9, 0.05, barrier), medium.cylinders_across, ORANGE)):
+        r = bulk.with_(pore).solve(t, n).scaled(factor(0.05))
+        a.semilogx(n / 1e6, r.power_factor * 1e3, color=color, label=label)
+    a.semilogx(n / 1e6, [te.best_threshold(bulk, t, x)[1] * 1e3 for x in n], color="#777777", ls=":",
+               label="bound with ideal filtering")
+    a.set(xlabel=CM3, ylabel="Power factor (mW m$^{-1}$ K$^{-2}$)", ylim=(0, None), title="5 % pores")
+    a.legend(fontsize=9)
+
+    radius, density = np.geomspace(1, 30, 25), 1e26
+    reference = float(bulk.solve(t, density).power_factor)
+    for phi, color in ((0.02, "#8fc1f5"), (0.05, BLUE), (0.10, "#0b4a94")):
+        pf = [float(bulk.with_(te.SphericalInclusions(r * 1e-9, phi, barrier)).solve(t, density).power_factor) for r in radius]
+        lost = medium.spheres(phi)
+        b.semilogx(radius, 100 * (np.array(pf) / reference * lost - 1), color=color, label=f"{phi:.0%} porosity")
+        b.axhline(100 * (lost - 1), color=color, ls="--", lw=1.2)
+        print(phi, "power factor change at 1, 3, 10 nm", np.round(np.interp([1, 3, 10], radius, pf) / reference * lost - 1, 3))
+    b.plot([], [], color="#777777", ls="--", lw=1.2, label="lost volume alone")
+    b.set_xticks([1, 3, 10, 30], ["1", "3", "10", "30"])
+    b.set(xlabel="Pore radius (nm)", ylabel="Change of the power factor (%)", title="Spherical pores, 10$^{20}$ cm$^{-3}$")
+    b.legend(fontsize=9, loc="lower right")
+    fig.suptitle("Porous silicon at 500 K")
     save(fig, "pores")
+
+
+def inclusion_map(t=600, n=3e26, fraction=0.05):
+    """Change of the Seebeck coefficient and the power factor for any radius and band offset."""
+    model = te.bulk_silicon_model()
+    reference = model.solve(t, n)
+    radius, offset = np.geomspace(1, 8, 32), np.linspace(-0.6, 0.6, 49)
+    change = np.empty((2, len(offset), len(radius)))
+    for i, u in enumerate(offset):
+        for j, r in enumerate(radius):
+            x = model.with_(te.SphericalInclusions(r * 1e-9, fraction, u)).solve(t, n)
+            change[:, i, j] = x.seebeck / reference.seebeck - 1, x.power_factor / reference.power_factor - 1
+    change *= 100
+    colors = LinearSegmentedColormap.from_list("change", ["#a32020", "#e8736f", "#efefef", "#6ba8ec", "#174f96"])
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.3), sharey=True)
+    for ax, z, title, limit in zip(axes, change, ("Seebeck coefficient", "Power factor"), (8, 24)):
+        image = ax.pcolormesh(radius, offset, z, cmap=colors, vmin=-limit, vmax=limit, shading="gouraud", rasterized=True)
+        lines = ax.contour(radius, offset, z, levels=[-20, -10, -5, -2, 2, 5], colors=INK, linewidths=0.8, linestyles="-")
+        ax.clabel(lines, fmt="%+g %%", fontsize=8)
+        ax.axhline(0, color=INK, lw=1, ls=":")
+        ax.set(xscale="log", xlabel="Radius (nm)", title=title)
+        ax.set_xticks([1, 2, 4, 8], ["1", "2", "4", "8"])
+        ax.minorticks_off()
+        ax.grid(False)
+        fig.colorbar(image, ax=ax, label="Change (%)")
+    axes[0].set_ylabel("Band offset (eV)\nwell  <  0  <  barrier")
+    fig.suptitle(f"Silicon with {fraction:.0%} spherical inclusions, {t} K, 3×10$^{{20}}$ cm$^{{-3}}$: effect of scattering")
+    save(fig, "inclusion_map")
+    for name, z in zip(("Seebeck", "power factor"), change):
+        for pick in (np.argmax, np.argmin):
+            i, j = np.unravel_index(pick(z), z.shape)
+            print(f"{name}: {z[i, j]:+.1f} % at {radius[j]:.2f} nm, {offset[i]:+.2f} eV")
+    print("barriers above 0.3 eV: Seebeck", change[0][offset > 0.29].min().round(1), "to",
+          change[0][offset > 0.29].max().round(1))
 
 
 def filtering():
@@ -169,5 +217,5 @@ def lorenz():
 
 
 if __name__ == "__main__":
-    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, filtering, lorenz):
+    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, inclusion_map, filtering, lorenz):
         draw()

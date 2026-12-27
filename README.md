@@ -360,13 +360,25 @@ $\kappa_e$ and the lattice thermal conductivity by the same factor (`effective_m
 | parallel cylinders, current across them | (1 − φ)/(1 + φ) |
 | parallel pores of any shape, current along them | 1 − φ |
 
-![Seebeck coefficient and power factor of porous silicon](docs/images/readme_pores.png)
+![Power factor of porous silicon against doping and pore radius](docs/images/readme_pores.png)
 
-*Silicon with 5 % pores. Barrier 4.05 eV; both scattering and the lost volume are included.*
+*Silicon at 500 K with a pore barrier of 4.05 eV. Scattering and the lost volume are both included.*
 
-In this example, pores hardly change the Seebeck coefficient (less than 2 %). They lower the highest power factor by 11 to
-20 %, partly through scattering and partly through the lost volume. At 500 K, the best doping moves up by about 10 %. Smaller or
-shallower inclusions can behave differently, so try your own case.
+Pores of a few nanometres at 5 % porosity lower the highest power factor by 15 to 20 %, and the best doping moves up by about
+10 % (left). The radius matters as much as the porosity (right). Large pores cost little more than the volume they take. Small ones
+scatter more, because the same volume then has more surface: at 5 % porosity, the loss grows from 8 % at 30 nm to 30 % at 1 nm.
+
+**Which inclusions raise the Seebeck coefficient?** The map covers every radius and band offset for one doping and temperature:
+
+![Change of the Seebeck coefficient and power factor against radius and band offset](docs/images/readme_inclusion_map.png)
+
+*Silicon with 5 % spheres at 600 K. Only scattering is included. Blue is a gain, red a loss.*
+
+Small wells raise the Seebeck coefficient most, here by up to 11 %, because they scatter slow electrons more than fast ones. The gain
+in power factor is small (1.4 % at a radius of 1.2 nm and an offset of −0.17 eV), since the conductivity falls too. High barriers act
+like hard walls and change mainly the conductivity. The best combination depends on the material, doping and temperature, so draw this
+map for your own case with `inclusion_map` in `examples/readme_figures.py`. Treat radii near 1 nm as a guide only: such an inclusion
+has few atoms, and its potential has no sharp edge.
 
 ### Grain boundaries
 
@@ -384,10 +396,10 @@ $$
 
 ### All lifetimes together
 
-![Electron lifetimes in silicon and silicon-germanium](docs/images/readme_lifetimes.png)
+![Electron lifetimes in silicon-germanium and the share of each mechanism](docs/images/readme_lifetimes.png)
 
-Ionized impurities limit slow electrons, and phonons and alloy disorder limit fast ones. This plot shows at once which mechanism
-is worth changing:
+The right panel shows which mechanism is worth changing. In this alloy, ionized impurities cause about three quarters of the
+scattering of slow electrons (0.02 eV), and alloy disorder about half of that of fast ones (0.3 eV). For your own model:
 
 ```python
 model = te.bulk_silicon_model()
@@ -403,8 +415,8 @@ Seebeck coefficient as a test:
 
 ![Conductivity and Seebeck coefficient of doped silicon, measured and modelled](docs/images/readme_sample.png)
 
-*Phosphorus-doped silicon without SiC, measurements from [arXiv:2110.13375](https://arxiv.org/abs/2110.13375). The fitted parameter
-multiplies the impurity rate.*
+*Phosphorus-doped silicon without SiC, with the conductivity on a logarithmic scale. Measurements from
+[arXiv:2110.13375](https://arxiv.org/abs/2110.13375). The fitted parameter multiplies the impurity rate.*
 
 ### Ideal filtering
 

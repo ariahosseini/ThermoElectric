@@ -53,19 +53,21 @@ def silicon_germanium():
 
 def inclusions():
     from ThermoElectric.scattering.inclusions import _wells, sphere_cross_section
-    fig, ax = plt.subplots(figsize=(6, 3.9))
+    fig, ax = plt.subplots(figsize=(6.6, 4.1))
     band, energy, r = te.silicon().band, 0.1, 4e-9
     k, m = float(band.wavevector(energy)), float(band.scattering_mass(energy))
-    barrier = np.logspace(-3, 1, 120)
-    speed = float(band.scattering_velocity(energy)) * 3 * 0.05 / (4 * np.pi * r ** 3)
-    exact = [1e15 / (speed * sphere_cross_section(k, _wells(k, m, u), r)) for u in barrier]
+    size = np.logspace(-2, 0, 600)
+    hard = sphere_cross_section(k, None, r)
     s = te.carrier_state(te.silicon(), 300, 1e26)
-    weak = np.interp(energy, s.energy, te.BornInclusions("sphere", (r,), 0.05, 1e-3).rate(s))
-    ax.loglog(barrier, exact, color=BLUE, label="exact (SphericalInclusions)")
-    ax.loglog(barrier, 1e15 / (weak * (barrier / 1e-3) ** 2), color=ORANGE, ls="--", label="Born approximation")
-    ax.axhline(1e15 / (speed * sphere_cross_section(k, None, r)), color=INK, lw=1, ls=":", label="hard wall")
-    ax.set(xlabel="Barrier (eV)", ylabel="Lifetime (fs)", ylim=(10, 1e7), title="Electron at 0.1 eV, 4 nm spheres, 5 % volume")
-    ax.legend(fontsize=9)
+    speed = float(band.scattering_velocity(energy)) * 3 * 0.05 / (4 * np.pi * r ** 3)
+    weak = np.interp(energy, s.energy, te.BornInclusions("sphere", (r,), 0.05, 1e-3).rate(s)) / speed / hard
+    ax.semilogx(size, [sphere_cross_section(k, _wells(k, m, u), r) / hard for u in size], color=BLUE, label="barrier, exact")
+    ax.semilogx(size, [sphere_cross_section(k, _wells(k, m, -u), r) / hard for u in size], color=ORANGE, label="well, exact")
+    ax.semilogx(size, weak * (size / 1e-3) ** 2, color=INK, ls="--", lw=1.5, label="Born approximation, both")
+    ax.axhline(1, color="#777777", lw=1, ls=":", label="hard wall")
+    ax.set(xlabel="Height of the barrier or depth of the well (eV)", ylabel="Scattering rate / hard-wall rate", ylim=(0, 3),
+           title="Electron at 0.1 eV, spheres of 4 nm radius")
+    ax.legend(fontsize=9, loc="upper left")
     fig.savefig(OUT / "validation_inclusions.png", dpi=130)
 
 

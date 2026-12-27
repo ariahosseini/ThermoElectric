@@ -51,9 +51,21 @@ conductivity falls faster with temperature than the model. The density is known 
 
 ![Scattering rate of spheres against the height of the barrier or depth of the well](images/validation_inclusions.png)
 
-For weak barriers and wells, the exact solution joins the Born approximation. For 4 nm spheres the two begin to part at about
+The figure is for a spherical valley. For weak barriers and wells, the exact solution joins the Born approximation. For 4 nm spheres the two begin to part at about
 30 meV. High barriers approach the hard-wall limit. Wells have resonances, where an electron is nearly trapped inside; the Born
 approximation does not contain them.
+
+### Ellipsoidal valleys
+
+The rates along and across the valleys of silicon were checked in five ways:
+
+| Check | Agreement |
+|---|---|
+| Weak barriers: full solution against the Born approximation | 0.1 % |
+| Weak barriers: scaled integral against a direct sum over triangles on the ellipsoid | 2 % (size of the mesh) |
+| Barriers and wells of medium height: integral equation solved on a cubic grid, a separate program | 0.2 to 1 % (size of the grid) |
+| Hard walls, long waves: $4\pi C^2$, with the electrostatic capacitance $C$ of a spheroid | 0.3 % |
+| Hard walls, short waves: reflection from the surface of a spheroid | 1 to 2 % across and 8 to 9 % along the valley at a radius of 60 nm |
 
 ## Limiting cases in the test suite
 
@@ -66,6 +78,7 @@ approximation does not contain them.
 | Phase shifts | independent integration of the radial equation |
 | Impurity mobility | Sanborn, Allen & Mahan (1992), Fig. 2, within 16 % |
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
+| Ellipsoidal valleys | the checks above; equal masses give back the spherical result |
 | Form factors | numerical integration over the shape |
 | Undoped mobility at 300 K | about 1400 cm²/Vs, measured |
 

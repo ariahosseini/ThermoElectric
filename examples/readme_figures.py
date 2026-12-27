@@ -1,10 +1,13 @@
 """Draw the figures of the theory section in the README (docs/images)."""
+from concurrent.futures import ProcessPoolExecutor
+
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from validation_figures import AQUA, BLUE, INK, ORANGE, OUT
 
 import ThermoElectric as te
+from ThermoElectric.scattering.ellipsoid import scaled_axes
 
 GOLD, PINK = "#f2a600", "#ee7fac"
 SAMPLES = (((0, "heating"), "no SiC", BLUE), ((1, "heating"), "1 % SiC", ORANGE), ((5, "heating"), "5 % SiC, heating", AQUA),
@@ -149,17 +152,91 @@ def pores():
     save(fig, "pores")
 
 
+def ellipsoid(radius=4e-9, barrier=0.3, energy=0.1):
+    """Scattering between states on an ellipsoidal valley of silicon."""
+    band = te.silicon().band
+    k = float(band.wavevector(energy)) / 1e9
+    along, across = scaled_axes(band)
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(13.5, 4.2), width_ratios=(1.25, 1, 1.35))
+    angle = np.linspace(0, 2 * np.pi, 300)
+    a.plot(k * along * np.cos(angle), k * across * np.sin(angle), color=BLUE, lw=2)
+    a.plot(k * np.cos(angle), k * np.sin(angle), color="#777777", ls="--", lw=1.2)
+    start, end = (np.array([k * along * np.cos(x), k * across * np.sin(x)]) for x in (0.45, 1.9))
+    for tail, tip, color, label, place in (((0, 0), start, INK, "$\\mathbf{k}$", (0.62, -0.02)),
+                                           ((0, 0), end, INK, "$\\mathbf{k}'$", (-0.42, 0.22)),
+                                           (end, start, ORANGE, "$\\mathbf{q}$", (0.45, 0.52))):
+        a.annotate("", tip, tail, arrowprops={"arrowstyle": "-|>", "color": color, "lw": 1.8, "shrinkA": 0, "shrinkB": 0})
+        a.text(*place, label, color=color, fontsize=13)
+    a.set(xlabel="Along the valley (nm$^{-1}$)", ylabel="Across the valley (nm$^{-1}$)", aspect="equal", ylim=(-1.25, 1.25),
+          title=f"Energy surface at {energy:g} eV")
+    nm = radius * 1e9
+    b.fill(nm * along * np.cos(angle), nm * across * np.sin(angle), color=BLUE, alpha=0.25, lw=0)
+    b.plot(nm * along * np.cos(angle), nm * across * np.sin(angle), color=BLUE, lw=2)
+    b.plot(nm * np.cos(angle), nm * np.sin(angle), color="#777777", ls="--", lw=1.2)
+    b.set(xlabel="Along the valley (nm)", ylabel="Across the valley (nm)", aspect="equal", ylim=(-6.2, 6.2),
+          title="Inclusion after scaling")
+    s = te.carrier_state(te.silicon(), 300, 1e26)
+    pore = te.SphericalInclusions(radius, 0.05, barrier)
+    lines = [(y, *style) for y, style in zip(pore.axis_rates(s), (("along the valley", AQUA, "-"),
+                                                                 ("across the valley", ORANGE, "-")))]
+    lines += [(pore.rate(s), "average", BLUE, "-"),
+              (te.SphericalInclusions(radius, 0.05, barrier, valley="sphere").rate(s), "spherical valley", "#777777", "--")]
+    for y, label, color, style in lines:
+        c.plot(s.energy, y / 1e12, color=color, ls=style, label=label)
+    c.set(xlabel="Energy from the band edge (eV)", ylabel="Rate (10$^{12}$ s$^{-1}$)", xlim=(0, 0.5), ylim=(0, 7.4),
+          title=f"5 % spheres, {nm:g} nm radius, {barrier:g} eV barrier")
+    c.legend(fontsize=9, ncols=2, loc="upper center")
+    save(fig, "ellipsoid")
+    shares = [np.interp([0.05, 0.1, 0.3], s.energy, y) for y, *_ in lines]
+    print("across/along", np.round(shares[1] / shares[0], 2), "average/sphere", np.round(shares[2] / shares[3], 2))
+
+
+def valley():
+    """Lifetime of electrons that meet barriers of different height, and the energy where it is shortest."""
+    s = te.carrier_state(te.silicon(), 1200, 1e26)
+    energy = np.linspace(0.004, 0.6, 1500)
+
+    def lifetime(radius, barrier):
+        return 1e15 / np.interp(energy, s.energy, te.SphericalInclusions(radius, 0.05, barrier).rate(s))
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    for u, color, style in ((0.05, "#0b4a94", "-"), (0.1, BLUE, "-"), (0.2, "#8fc1f5", "-"), (1.0, "#777777", "--")):
+        tau = lifetime(4e-9, u)
+        a.semilogy(energy, tau, color=color, ls=style, label=f"{u:g} eV")
+        i = np.argmin(tau)
+        if i < len(tau) - 1:
+            a.plot(energy[i], tau[i], "o", ms=7, color=color)
+        print(f"barrier {u} eV: shortest at {energy[i]:.3f} eV, {tau[i]:.0f} fs; at 0.5 eV {np.interp(0.5, energy, tau):.0f} fs")
+    a.set(xlabel="Energy from the band edge (eV)", ylabel="Lifetime (fs)", xlim=(0, 0.5), title="Spheres of 4 nm radius")
+    a.set_yticks([100, 1000, 10000], ["100", "1000", "10000"])
+    a.legend(title="barrier", fontsize=9, title_fontsize=9, loc="upper left", ncols=2)
+    barriers = np.linspace(0.02, 0.4, 20)
+    b.plot([0, 0.4], [0, 0.4], color="#777777", ls=":", label="energy = barrier")
+    for radius, color in ((2e-9, ORANGE), (4e-9, BLUE), (8e-9, AQUA)):
+        low = [energy[np.argmin(lifetime(radius, u))] for u in barriers]
+        b.plot(barriers, low, color=color, label=f"{radius * 1e9:g} nm radius")
+        print(radius, np.round(low, 3))
+    b.set(xlabel="Barrier (eV)", ylabel="Energy of the shortest lifetime (eV)", xlim=(0, 0.4), ylim=(0, 0.6),
+          title="Position of the valley")
+    b.legend(fontsize=9)
+    fig.suptitle("Silicon with 5 % spheres: scattering by the inclusions alone")
+    save(fig, "valley")
+
+
+def _solve(model, t, n):
+    return model.solve(t, n)
+
+
 def inclusion_map(t=600, n=3e26, fraction=0.05):
     """Change of the Seebeck coefficient and the power factor for any radius and band offset."""
     model = te.bulk_silicon_model()
     reference = model.solve(t, n)
-    radius, offset = np.geomspace(1, 8, 32), np.linspace(-0.6, 0.6, 49)
-    change = np.empty((2, len(offset), len(radius)))
-    for i, u in enumerate(offset):
-        for j, r in enumerate(radius):
-            x = model.with_(te.SphericalInclusions(r * 1e-9, fraction, u)).solve(t, n)
-            change[:, i, j] = x.seebeck / reference.seebeck - 1, x.power_factor / reference.power_factor - 1
-    change *= 100
+    radius, offset = np.geomspace(1, 8, 24), np.linspace(-0.6, 0.6, 41)
+    models = [model.with_(te.SphericalInclusions(r * 1e-9, fraction, u)) for u in offset for r in radius]
+    with ProcessPoolExecutor() as pool:
+        results = list(pool.map(_solve, models, [t] * len(models), [n] * len(models), chunksize=8))
+    change = np.array([[x.seebeck / reference.seebeck - 1, x.power_factor / reference.power_factor - 1] for x in results])
+    change = 100 * change.T.reshape(2, len(offset), len(radius))
     colors = LinearSegmentedColormap.from_list("change", ["#a32020", "#e8736f", "#efefef", "#6ba8ec", "#174f96"])
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.3), sharey=True)
     for ax, z, title, limit in zip(axes, change, ("Seebeck coefficient", "Power factor"), (8, 24)):
@@ -217,5 +294,5 @@ def lorenz():
 
 
 if __name__ == "__main__":
-    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, inclusion_map, filtering, lorenz):
+    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, ellipsoid, valley, inclusion_map, filtering, lorenz):
         draw()

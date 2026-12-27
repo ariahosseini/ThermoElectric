@@ -18,7 +18,7 @@ from .scattering import *  # noqa: F401,F403
 from .scattering import __all__ as _scattering
 from .transport import TransportModel, TransportResult, bulk_silicon_model, coefficients, combine_bands
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 __all__ = ["Band", "CarrierState", "EllipsoidalBand", "FitResult", "IntervalleyPhonon", "Material",
            "PhenomenologicalFilter", "TabulatedBand", "TransportModel", "TransportResult", "best_threshold",

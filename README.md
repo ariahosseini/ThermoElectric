@@ -155,9 +155,9 @@ The conductivity and Seebeck coefficient of independent carriers follow from the
 contributions of all carrier states. In the relaxation-time approximation, they are integrals over the energy:
 
 $$
-\sigma = \frac{e^2}{3}\int \chi\,\tau\, dE, \qquad
-S = \mp\frac{1}{eT}\,\frac{\int \gamma\,\tau\, dE}{\int \chi\,\tau\, dE}, \qquad
-\kappa_e = \frac{1}{3T}\left(\int \zeta\,\tau\, dE - \frac{\left(\int \gamma\,\tau\, dE\right)^2}{\int \chi\,\tau\, dE}\right)
+\sigma = \frac{e^2}{3}\int \chi\thinspace \tau\thinspace dE, \qquad
+S = \mp\frac{1}{eT}\thinspace \frac{\int \gamma\thinspace \tau\thinspace dE}{\int \chi\thinspace \tau\thinspace dE}, \qquad
+\kappa_e = \frac{1}{3T}\left(\int \zeta\thinspace \tau\thinspace dE - \frac{\left(\int \gamma\thinspace \tau\thinspace dE\right)^2}{\int \chi\thinspace \tau\thinspace dE}\right)
 $$
 
 The upper sign is for electrons. The function $\chi$ combines the density of states $D(E)$ of all valleys and spins, the
@@ -165,19 +165,19 @@ velocity $v(E)$ and the derivative of the Fermi–Dirac function $f$. The other 
 $E_f$:
 
 $$
-\chi = v^2 D\left(-\frac{\partial f}{\partial E}\right), \qquad \gamma = (E-E_f)\,\chi, \qquad \zeta = (E-E_f)^2\,\chi
+\chi = v^2 D\left(-\frac{\partial f}{\partial E}\right), \qquad \gamma = (E-E_f)\thinspace \chi, \qquad \zeta = (E-E_f)^2\thinspace \chi
 $$
 
 The moments $\Delta_n$ describe how the conductivity is spread over energy:
 
 $$
-\Delta_n = \frac{\int E^n\,\chi\,\tau\, dE}{\int \chi\,\tau\, dE}, \qquad
+\Delta_n = \frac{\int E^n\thinspace \chi\thinspace \tau\thinspace dE}{\int \chi\thinspace \tau\thinspace dE}, \qquad
 S = \mp\frac{\Delta_1-E_f}{eT}, \qquad
 \kappa_e = \frac{\sigma}{e^2T}\left(\Delta_2-\Delta_1^2\right)
 $$
 
 So the Seebeck coefficient is large when the center of the current, $\Delta_1$, lies far from the Fermi level. That takes an
-asymmetry of $D\,v^2\,\tau$ about $E_f$. The lifetime $\tau(E)$ is where nanostructure comes in. Rates of different
+asymmetry of $D\thinspace v^2\thinspace \tau$ about $E_f$. The lifetime $\tau(E)$ is where nanostructure comes in. Rates of different
 mechanisms add at each energy: $1/\tau=\sum_i 1/\tau_i$.
 
 ### Band structure
@@ -191,7 +191,7 @@ $$
 Two averages of the longitudinal mass $m_l$ and the transverse mass $m_t$ matter:
 
 $$
-m_d = \left(m_l\,m_t^2\right)^{1/3}, \qquad \frac{3}{m_c} = \frac{1}{m_l}+\frac{2}{m_t}
+m_d = \left(m_l\thinspace m_t^2\right)^{1/3}, \qquad \frac{3}{m_c} = \frac{1}{m_l}+\frac{2}{m_t}
 $$
 
 The first gives the density of states per valley. The second gives $v^2$ averaged over all directions and valleys, and so the
@@ -212,7 +212,7 @@ The carrier density $n$ is an input, usually from the Hall effect. The Fermi lev
 band:
 
 $$
-n = \int_0^\infty D(E)\,f(E)\,dE
+n = \int_0^\infty D(E)\thinspace f(E)\thinspace dE
 $$
 
 Energies are counted from the conduction-band edge, so the underestimated band gap of density-functional theory does not enter.
@@ -247,7 +247,7 @@ In doped semiconductors, ionized dopants are often the main source of scattering
 potential
 
 $$
-V(q) = \frac{Ze^2}{\varepsilon_r\varepsilon_0}\,\frac{1}{q^2+G(q)/L^2}
+V(q) = \frac{Ze^2}{\varepsilon_r\varepsilon_0}\thinspace \frac{1}{q^2+G(q)/L^2}
 $$
 
 $G(q)$ says how well the carriers screen at the wave vector $q$. It comes from the Lindhard function at finite temperature (the
@@ -255,7 +255,7 @@ random-phase approximation, RPA); $G=1$ is Thomas–Fermi screening. `IonizedImp
 equation for the phase shifts $\delta_l$ and gets the rate from $N_i$ dopants per volume:
 
 $$
-\sigma_{tr} = \frac{4\pi}{k^2}\sum_{l=0}^{\infty}(l+1)\sin^2(\delta_l-\delta_{l+1}), \qquad \frac{1}{\tau_i} = N_i\,v\,\sigma_{tr}
+\sigma_{tr} = \frac{4\pi}{k^2}\sum_{l=0}^{\infty}(l+1)\sin^2(\delta_l-\delta_{l+1}), \qquad \frac{1}{\tau_i} = N_i\thinspace v\thinspace \sigma_{tr}
 $$
 
 This follows Sanborn, Allen & Mahan, Phys. Rev. B 46, 15123 (1992). It does not rely on the Born approximation, which is
@@ -267,7 +267,7 @@ Thomas–Fermi screening length in the Born approximation (Brooks–Herring, `br
 
 $$
 \frac{1}{\tau_i} = \frac{2\pi}{\hbar}N_i\left(\frac{Ze^2L^2}{\varepsilon_r\varepsilon_0}\right)^2N_1(E), \qquad
-\frac{1}{\tau_i} = \frac{2\pi}{\hbar}N_i\left(\frac{Ze^2L^2}{\varepsilon_r\varepsilon_0}\right)^2N_1(E)\;
+\frac{1}{\tau_i} = \frac{2\pi}{\hbar}N_i\left(\frac{Ze^2L^2}{\varepsilon_r\varepsilon_0}\right)^2N_1(E)\enspace 
 \frac{2}{\gamma^2}\left[\ln(1+\gamma)-\frac{\gamma}{1+\gamma}\right]
 $$
 
@@ -280,21 +280,21 @@ units.
 $u$:
 
 $$
-\frac{1}{\tau_p} = \frac{2\pi}{\hbar}\,\frac{D_A^2\,k_BT}{\rho u^2}\,N_1(E)
+\frac{1}{\tau_p} = \frac{2\pi}{\hbar}\thinspace \frac{D_A^2\thinspace k_BT}{\rho u^2}\thinspace N_1(E)
 $$
 
 In a nonparabolic band, Ravich's correction multiplies this rate if you give the second deformation potential $D_v$:
 
 $$
-\left[1-\frac{\alpha E}{1+2\alpha E}\left(1-\frac{D_v}{D_A}\right)\right]^2-\frac{8}{3}\,\frac{\alpha E(1+\alpha E)}{(1+2\alpha E)^2}\,\frac{D_v}{D_A}
+\left[1-\frac{\alpha E}{1+2\alpha E}\left(1-\frac{D_v}{D_A}\right)\right]^2-\frac{8}{3}\thinspace \frac{\alpha E(1+\alpha E)}{(1+2\alpha E)^2}\thinspace \frac{D_v}{D_A}
 $$
 
 **Intervalley phonons** of energy $\hbar\omega$ move electrons into $Z$ other valleys. With the coupling $D_tK$ and the phonon
 number $n_q$:
 
 $$
-\frac{1}{\tau_{iv}} = \frac{\pi(D_tK)^2Z}{\rho\,\omega}\left[n_q\,N_1(E+\hbar\omega)\,\frac{1-f(E+\hbar\omega)}{1-f(E)}
-+(n_q+1)\,N_1(E-\hbar\omega)\,\frac{1-f(E-\hbar\omega)}{1-f(E)}\right]
+\frac{1}{\tau_{iv}} = \frac{\pi(D_tK)^2Z}{\rho\thinspace \omega}\left[n_q\thinspace N_1(E+\hbar\omega)\thinspace \frac{1-f(E+\hbar\omega)}{1-f(E)}
++(n_q+1)\thinspace N_1(E-\hbar\omega)\thinspace \frac{1-f(E-\hbar\omega)}{1-f(E)}\right]
 $$
 
 They matter in silicon from room temperature up. The constants are those of Jacoboni & Reggiani, Rev. Mod. Phys. 55, 645
@@ -306,7 +306,7 @@ The random arrangement of atoms in an alloy with atomic fraction $x$ and cubic l
 rate (Harrison & Hauser, Phys. Rev. B 13, 5347 (1976))
 
 $$
-\frac{1}{\tau_a} = \frac{3\pi^3}{8\hbar}\,x(1-x)\,U_A^2\,\frac{a^3}{4}\,N_1(E)
+\frac{1}{\tau_a} = \frac{3\pi^3}{8\hbar}\thinspace x(1-x)\thinspace U_A^2\thinspace \frac{a^3}{4}\thinspace N_1(E)
 $$
 
 The alloy potential $U_A$ is usually fitted. Papers use different prefactors, so a value belongs to the expression it was fitted
@@ -317,20 +317,20 @@ with.
 A pore or inclusion acts as a region with a different potential:
 
 $$
-U(\mathbf r) = U_0 \;\text{ inside}, \qquad U(\mathbf r) = 0 \;\text{ outside}
+U(\mathbf r) = U_0 \enspace \text{ inside}, \qquad U(\mathbf r) = 0 \enspace \text{ outside}
 $$
 
 For a pore, $U_0$ is the electron affinity. For a second phase, it is the band offset, negative for a well.
 
 **Any barrier height.** `SphericalInclusions` and `CylindricalInclusions` match the wave function at the surface and sum all
-partial waves. This is exact for one inclusion. The rate is $N\,v\,\sigma_{tr}$ for $N$ inclusions per volume, so the volume
+partial waves. This is exact for one inclusion. The rate is $N\thinspace v\thinspace \sigma_{tr}$ for $N$ inclusions per volume, so the volume
 fraction should stay small.
 
 **Weak barriers.** Fermi's golden rule gives the rate from the matrix element of the potential:
 
 $$
-\frac{1}{\tau_{np}} = \frac{2\pi}{\hbar}\,N\int\frac{d^3k'}{(2\pi)^3}\,|M_{\mathbf{kk}'}|^2(1-\cos\theta)\,\delta(E-E'), \qquad
-M_{\mathbf{kk}'} = \int e^{i(\mathbf k-\mathbf k')\cdot\mathbf r}\,U(\mathbf r)\,d^3r
+\frac{1}{\tau_{np}} = \frac{2\pi}{\hbar}\thinspace N\int\frac{d^3k'}{(2\pi)^3}\thinspace |M_{\mathbf{kk}'}|^2(1-\cos\theta)\thinspace \delta(E-E'), \qquad
+M_{\mathbf{kk}'} = \int e^{i(\mathbf k-\mathbf k')\cdot\mathbf r}\thinspace U(\mathbf r)\thinspace d^3r
 $$
 
 With $\mathbf q=\mathbf k-\mathbf k'$, the matrix elements of a sphere of radius $r_0$ and a cylinder of radius $r_0$ and
@@ -338,7 +338,7 @@ height $h$ are
 
 $$
 M_\text{sphere} = \frac{4\pi U_0}{q^3}\left[\sin(qr_0)-qr_0\cos(qr_0)\right], \qquad
-M_\text{cylinder} = 2\pi r_0U_0h\;\frac{J_1(q_rr_0)}{q_r}\;\frac{\sin(q_zh/2)}{q_zh/2}
+M_\text{cylinder} = 2\pi r_0U_0h\enspace \frac{J_1(q_rr_0)}{q_r}\enspace \frac{\sin(q_zh/2)}{q_zh/2}
 $$
 
 `BornInclusions` uses these and the ones of boxes and triangular prisms, averaged over orientation. For fast electrons, they hold
@@ -348,7 +348,7 @@ while $U_0$ is well below $\hbar v$ divided by the size. For higher barriers the
 any convex shape (`ConvexPores`):
 
 $$
-\tau_{np} = \frac{4\,l_c}{\phi\,v}, \qquad l_c = \frac{\text{volume}}{\text{surface}}
+\tau_{np} = \frac{4\thinspace l_c}{\phi\thinspace v}, \qquad l_c = \frac{\text{volume}}{\text{surface}}
 $$
 
 **Volume.** Pores also take away conducting volume. If they are farther apart than the mean free path, they multiply $\sigma$,
@@ -377,7 +377,7 @@ weak-scattering limit of Mayadas & Shatzkes, Phys. Rev. B 1, 1382 (1970).
 potential $U_g$ that decays over the distance $z_0$:
 
 $$
-M = 4\pi U_g\,\frac{z_0}{1+(q_zz_0)^2}\;r_0^2\;\frac{J_1(q_rr_0)}{q_rr_0}
+M = 4\pi U_g\thinspace \frac{z_0}{1+(q_zz_0)^2}\enspace r_0^2\enspace \frac{J_1(q_rr_0)}{q_rr_0}
 $$
 
 `trap_barrier` estimates the height of the barrier from the density of trapped charge.
@@ -411,7 +411,7 @@ multiplies the impurity rate.*
 In ideal filtering, no electron below a threshold $U_0$ contributes to transport:
 
 $$
-\tau_\text{ideal}(E) = 0 \;\text{ for } E<U_0, \qquad \tau_\text{ideal}(E) = \tau(E) \;\text{ for } E\ge U_0
+\tau_\text{ideal}(E) = 0 \enspace \text{ for } E<U_0, \qquad \tau_\text{ideal}(E) = \tau(E) \enspace \text{ for } E\ge U_0
 $$
 
 No real structure does this perfectly, so the result is an upper bound for a given doping and temperature. The best threshold

@@ -191,6 +191,38 @@ def ellipsoid(radius=4e-9, barrier=0.3, energy=0.1):
     print("across/along", np.round(shares[1] / shares[0], 2), "average/sphere", np.round(shares[2] / shares[3], 2))
 
 
+def valley():
+    """Lifetime of electrons that meet barriers of different height, and the energy where it is shortest."""
+    s = te.carrier_state(te.silicon(), 1200, 1e26)
+    energy = np.linspace(0.004, 0.6, 1500)
+
+    def lifetime(radius, barrier):
+        return 1e15 / np.interp(energy, s.energy, te.SphericalInclusions(radius, 0.05, barrier).rate(s))
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    for u, color, style in ((0.05, "#0b4a94", "-"), (0.1, BLUE, "-"), (0.2, "#8fc1f5", "-"), (1.0, "#777777", "--")):
+        tau = lifetime(4e-9, u)
+        a.semilogy(energy, tau, color=color, ls=style, label=f"{u:g} eV")
+        i = np.argmin(tau)
+        if i < len(tau) - 1:
+            a.plot(energy[i], tau[i], "o", ms=7, color=color)
+        print(f"barrier {u} eV: shortest at {energy[i]:.3f} eV, {tau[i]:.0f} fs; at 0.5 eV {np.interp(0.5, energy, tau):.0f} fs")
+    a.set(xlabel="Energy from the band edge (eV)", ylabel="Lifetime (fs)", xlim=(0, 0.5), title="Spheres of 4 nm radius")
+    a.set_yticks([100, 1000, 10000], ["100", "1000", "10000"])
+    a.legend(title="barrier", fontsize=9, title_fontsize=9, loc="upper left", ncols=2)
+    barriers = np.linspace(0.02, 0.4, 20)
+    b.plot([0, 0.4], [0, 0.4], color="#777777", ls=":", label="energy = barrier")
+    for radius, color in ((2e-9, ORANGE), (4e-9, BLUE), (8e-9, AQUA)):
+        low = [energy[np.argmin(lifetime(radius, u))] for u in barriers]
+        b.plot(barriers, low, color=color, label=f"{radius * 1e9:g} nm radius")
+        print(radius, np.round(low, 3))
+    b.set(xlabel="Barrier (eV)", ylabel="Energy of the shortest lifetime (eV)", xlim=(0, 0.4), ylim=(0, 0.6),
+          title="Position of the valley")
+    b.legend(fontsize=9)
+    fig.suptitle("Silicon with 5 % spheres: scattering by the inclusions alone")
+    save(fig, "valley")
+
+
 def _solve(model, t, n):
     return model.solve(t, n)
 
@@ -262,5 +294,5 @@ def lorenz():
 
 
 if __name__ == "__main__":
-    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, ellipsoid, inclusion_map, filtering, lorenz):
+    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, ellipsoid, valley, inclusion_map, filtering, lorenz):
         draw()

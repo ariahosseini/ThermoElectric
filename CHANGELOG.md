@@ -6,6 +6,7 @@
 
 - Scattering by spheres, convex pores and weak inclusions on the ellipsoidal energy surfaces of the band, for any barrier.
   `axis_rates` gives the rates along and across a valley. The README explains the method.
+- README: the valley in the lifetime that low barriers cause, and when it filters electrons.
 
 ### Changed
 

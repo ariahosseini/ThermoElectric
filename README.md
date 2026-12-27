@@ -390,6 +390,41 @@ like hard walls and change mainly the conductivity. The best combination depends
 map for your own case with `inclusion_map` in `examples/readme_figures.py`. Treat radii near 1 nm as a guide only: such an inclusion
 has few atoms, and its potential has no sharp edge.
 
+### The filtering valley
+
+Energy filtering needs a mechanism that scatters slow electrons more than fast ones. Inclusions with a low barrier do this: the lifetime
+has a valley, with its lowest point close to the height of the barrier.
+
+![Lifetime against energy for four barrier heights, and the energy of the shortest lifetime against the barrier](docs/images/readme_valley.png)
+
+*Left: the dots mark the lowest point of each valley. Right: its energy for three radii.*
+
+Three things shape the curves:
+
+- **Below the barrier,** an electron cannot enter the inclusion and bounces off. A faster electron meets more inclusions per second, so
+  the lifetime falls as the energy rises.
+- **Above the barrier,** the electron passes through and is turned only a little, less and less as its energy grows. The lifetime
+  rises again. For a barrier of 0.1 eV it is 4.5 times longer at 0.5 eV than at the bottom of the valley.
+- **With a high barrier,** all electrons that carry current are below it. The valley moves out of reach, and the inclusions act like hard walls (dashed line).
+
+To filter, the barrier should therefore lie within the energies that carry the current, close to the Fermi level.
+
+A valley alone is not enough. It must also be deep compared with the other mechanisms, because the shortest lifetime decides.
+An electron travels $4r_0/3\phi$ between two spheres, about 100 nm for a radius of 4 nm and a volume fraction of 5 %. In silicon with
+3 × 10²⁰ carriers per cm³ at 500 K, phonons and dopants limit the lifetime to about 10 fs, against 380 fs at the bottom of
+the 0.1 eV valley. The Seebeck coefficient then rises by less than 1 %. A larger volume fraction or a matrix with less scattering makes
+the effect larger.
+
+To find the valley for your own material:
+
+```python
+matrix = te.bulk_silicon_model()
+state = matrix.state(temperature=500, density=3e26)
+rate = te.SphericalInclusions(radius=4e-9, volume_fraction=0.05, barrier=0.1).rate(state)
+print("strongest scattering at", state.energy[rate.argmax()], "eV")
+print("share of all scattering there", (rate / (rate + 1 / matrix.lifetime(state))).max())
+```
+
 ### Scattering on ellipsoidal energy surfaces
 
 An inclusion scatters an electron from $\mathbf k$ to any $\mathbf k'$ of the same energy. In silicon these states lie on an

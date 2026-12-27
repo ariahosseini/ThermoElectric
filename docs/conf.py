@@ -11,6 +11,7 @@ myst_enable_extensions = ["dollarmath"]
 myst_heading_anchors = 3
 autodoc_member_order = "bysource"
 napoleon_use_ivar = True
+suppress_warnings = ["myst.header"]        # the theory page is a section of the README
 exclude_patterns = ["_build"]
 html_theme = "furo"
 html_title = "ThermoElectric"

@@ -52,4 +52,8 @@ jobs:
       - run: pip install ".[notebook,docs]"
       - run: jupyter nbconvert --to notebook --execute ElectronTransport.ipynb --output-dir "$RUNNER_TEMP"
       - run: python examples/reproduce_2021_silicon.py
+      - name: Run the code in the README
+        run: |
+          sed -n '/^ *```python/,/^ *```$/p' README.md | sed 's/^   //' | grep -v '^```' > "$RUNNER_TEMP/readme.py"
+          cd "$RUNNER_TEMP" && python readme.py
       - run: sphinx-build -W docs docs/_build

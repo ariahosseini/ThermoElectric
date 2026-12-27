@@ -12,6 +12,6 @@ myst_heading_anchors = 3
 autodoc_member_order = "bysource"
 napoleon_use_ivar = True
 suppress_warnings = ["myst.header"]        # the theory page is a section of the README
-exclude_patterns = ["_build"]
+exclude_patterns = ["_build", "pypi.md"]
 html_theme = "furo"
 html_title = "ThermoElectric"

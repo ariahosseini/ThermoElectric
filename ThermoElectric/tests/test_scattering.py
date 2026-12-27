@@ -6,6 +6,7 @@ import pytest
 
 import ThermoElectric as te
 from ThermoElectric.constants import EPS_0, HBAR, HBAR_J, K_B, M_E, Q
+from ThermoElectric.scattering import ellipsoid
 from ThermoElectric.scattering.boundaries import golden_rule
 from ThermoElectric.scattering.impurities import phase_shifts
 from ThermoElectric.scattering.inclusions import cylinder_cross_section, sphere_cross_section
@@ -228,6 +229,83 @@ def test_grain_size_sets_the_mean_free_path():
 
 def test_no_inclusions_no_scattering():
     s = te.carrier_state(SI, 300, 1e26)
+    assert np.all(te.BornInclusions("sphere", (1e-9,), 0.05, 0.0).rate(s) < 1e-3)
+    assert np.all(te.SphericalInclusions(8e-9, 0.05, 0.0).rate(s) == 0)
     assert np.all(te.SphericalInclusions(4e-9, 0.0, 1.0).rate(s) == 0)
     with pytest.raises(ValueError):
         te.SphericalInclusions(4e-9, 1.2, 1.0)
+
+
+# ---------------------------------------------------------------- inclusions between ellipsoidal valleys
+ALONG, ACROSS = ellipsoid.scaled_axes(SI.band)
+
+
+def test_spheroid_tends_to_the_sphere():
+    x = np.array([0.3, 1.0, 4.0])
+    for v in (3.0, -3.0, 60.0):
+        exact = [sphere_cross_section(k, k * k - v, 1.0) for k in x]
+        np.testing.assert_allclose(ellipsoid.spheroid_cross_sections(x, v, 1 + 1e-7, 1.0), [exact, exact], rtol=1e-5)
+
+
+def test_hard_spheroid_at_long_wavelength_scatters_with_its_capacitance():
+    """sigma = 4 pi C^2, with C the electrostatic capacitance of a prolate spheroid."""
+    focus, depth = np.sqrt(ALONG ** 2 - ACROSS ** 2), 1 / 30
+    capacitance = focus / np.arccosh(ALONG / ACROSS)
+    sigma = ellipsoid.spheroid_cross_sections([0.005], depth ** -2, ALONG + depth, ACROSS + depth)[:, 0]
+    np.testing.assert_allclose(sigma, 4 * np.pi * capacitance ** 2, rtol=0.01)
+
+
+def test_large_hard_spheroid_tends_to_the_geometric_limit():
+    s = te.carrier_state(SI, 300, 1e26)
+    pore, geometric = te.SphericalInclusions(60e-9, 0.05, None), te.ConvexPores(20e-9, 0.05)
+    for exact, limit in zip(pore.axis_rates(s), geometric.axis_rates(s)):
+        assert at(s, exact, 0.4) == pytest.approx(at(s, limit, 0.4), rel=0.1)
+
+
+@pytest.mark.parametrize("x, v, along, across", [(1.0, 6.0, 2.220, 3.840), (2.5, 6.0, 0.626, 2.174), (2.5, -6.0, 1.173, 2.765)])
+def test_spheroid_against_the_integral_equation(x, v, along, across):
+    """Reference: Lippmann-Schwinger equation solved on a cubic grid (silicon masses), a method that shares no code."""
+    sigma = ellipsoid.spheroid_cross_sections([x], v, ALONG, ACROSS)[:, 0]
+    np.testing.assert_allclose(sigma, [along, across], rtol=0.01)
+
+
+def test_born_rate_is_the_integral_over_the_ellipsoid():
+    """Sum over an energy surface in the unscaled k space: dS' / |grad E|, with triangles as area elements."""
+    band, energy, r, u = PARABOLIC.band, 0.08, 3e-9, 1e-4
+    mass = np.array([0.19, 0.19, 0.98]) * M_E
+    semi = np.sqrt(2 * mass * energy * Q) / HBAR_J
+    t, p = np.linspace(0, np.pi, 41), np.linspace(0, 2 * np.pi, 41)
+    grid = np.stack([np.outer(np.sin(t), np.cos(p)), np.outer(np.sin(t), np.sin(p)), np.outer(np.cos(t), np.ones(41))], -1) * semi
+    a, b, c, d = grid[:-1, :-1], grid[1:, :-1], grid[1:, 1:], grid[:-1, 1:]
+    center = np.concatenate([(a + b + c) / 3, (a + c + d) / 3]).reshape(-1, 3)
+    area = np.concatenate([np.cross(b - a, c - a), np.cross(c - a, d - a)]).reshape(-1, 3)
+    slope = HBAR_J ** 2 * np.linalg.norm(center / mass, axis=1) / Q                                      # eV m
+    states = np.linalg.norm(area, axis=1) / 2 / slope
+    q = np.linalg.norm(center[:, None] - center[None], axis=2)
+    np.fill_diagonal(q, 1.0)
+    m2 = (4 * np.pi * u / q ** 3 * (np.sin(q * r) - q * r * np.cos(q * r))) ** 2                         # as in the papers
+    np.fill_diagonal(m2, 0.0)
+    change = (center[:, None] - center[None]) ** 2
+    lost = np.einsum("i,j,ij,ijk->k", states, states, m2, change) / (2 * states @ center ** 2)
+    expected = 2 * np.pi / HBAR / (2 * np.pi) ** 3 * lost * 0.05 / (4 / 3 * np.pi * r ** 3)
+    s = te.carrier_state(PARABOLIC, 300, 1e26)
+    along, across = te.BornInclusions("sphere", (r,), 0.05, u).axis_rates(s)
+    assert at(s, along, energy) == pytest.approx(expected[2], rel=0.02)
+    assert at(s, across, energy) == pytest.approx(expected[0], rel=0.02)
+    assert band.dos_per_valley(energy) == pytest.approx(states.sum() / (2 * np.pi) ** 3, rel=0.01)
+
+
+def test_ellipsoidal_and_spherical_valleys_agree_when_the_masses_are_equal():
+    round_valley = te.Material("test", te.EllipsoidalBand(0.33, 0.33, 6), 11.7)
+    s = te.carrier_state(round_valley, 300, 1e26)
+    along, across = te.SphericalInclusions(4e-9, 0.05, 0.3).axis_rates(s)
+    np.testing.assert_array_equal(along, across)
+    with pytest.raises(ValueError, match="valley"):
+        te.SphericalInclusions(4e-9, 0.05, 0.3, valley="cube")
+
+
+def test_born_and_full_solution_agree_on_the_ellipsoid():
+    s = te.carrier_state(SI, 300, 1e26)
+    for exact, born in zip(te.SphericalInclusions(4e-9, 0.05, 1e-4).axis_rates(s),
+                           te.BornInclusions("sphere", (4e-9,), 0.05, 1e-4).axis_rates(s)):
+        np.testing.assert_allclose(at(s, exact, [0.05, 0.1, 0.3]), at(s, born, [0.05, 0.1, 0.3]), rtol=1e-2)

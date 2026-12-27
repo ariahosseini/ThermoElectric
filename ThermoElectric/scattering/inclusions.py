@@ -11,15 +11,31 @@ ConvexPores
     Any convex shape, in the limit where the wavelength is short and the barrier is high.
 BornInclusions
     Any shape with a form factor, for weak barriers only. A warning is given outside that range.
+
+Ellipsoidal valleys
+-------------------
+With an ``EllipsoidalBand``, spheres, convex pores and Born inclusions scatter between states on the true ellipsoidal
+energy surface; ``axis_rates`` gives the rates along and across a valley. See ``ThermoElectric.scattering.ellipsoid``.
+Set ``valley="sphere"`` to replace each valley with a sphere that holds as many states. Cylinders always use that sphere.
 """
 import warnings
 
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 from scipy.special import ive, j1, jv, jvp, spherical_jn, spherical_yn, yv, yvp
 
 from ..constants import HBAR_J, Q
 from .base import Mechanism
 from .boundaries import golden_rule
+from .ellipsoid import (
+    TINY,
+    born_rates,
+    cubic_average,
+    geometric_factors,
+    is_ellipsoidal,
+    scaled_axes,
+    sphere_rates,
+)
 
 
 def _check(volume_fraction):
@@ -81,27 +97,75 @@ def cylinder_cross_section(k, inside_squared, radius):
     return 4 / k * np.sum(np.sin(d[:-1] - d[1:]) ** 2)
 
 
-class SphericalInclusions(Mechanism):
-    """Spheres of one radius (m) at a volume fraction, scattering independently. Exact partial-wave solution.
+class _InValleys(Mechanism):
+    """Inclusions whose rate can follow the shape of the valleys."""
 
-    ``barrier=None`` makes them impenetrable.
+    def __init__(self, volume_fraction, valley):
+        _check(volume_fraction)
+        if valley not in ("ellipsoid", "sphere"):
+            raise ValueError('valley must be "ellipsoid" or "sphere"')
+        self.volume_fraction, self.valley = volume_fraction, valley
+
+    def _spherical(self, state):
+        raise NotImplementedError
+
+    def _ellipsoidal(self, state):
+        raise NotImplementedError
+
+    def axis_rates(self, state):
+        """Rates (1/s) at which momentum along and across the long axis of a valley is lost."""
+        if self.valley == "ellipsoid" and is_ellipsoidal(state.band):
+            along, across = self._ellipsoidal(state)
+            return along, across
+        rate = self._spherical(state)
+        return rate, rate
+
+    def rate(self, state):
+        """Average of ``axis_rates`` with the weight each axis has in the conductivity, 1/s."""
+        along, across = self.axis_rates(state)
+        return cubic_average(state.band, along, across) if along is not across else along
+
+
+class SphericalInclusions(_InValleys):
+    """Spheres of one radius at a volume fraction, scattering independently. Full solution of the wave equation.
+
+    Parameters
+    ----------
+    radius : float
+        m.
+    volume_fraction : float
+    barrier : float or None
+        eV, negative for a well; None makes the spheres impenetrable.
+    valley : {"ellipsoid", "sphere"}
+        Scatter on the ellipsoidal energy surfaces of the band, or on the equivalent spheres.
     """
 
     name = "spherical inclusions"
 
-    def __init__(self, radius, volume_fraction, barrier):
-        _check(volume_fraction)
-        self.radius, self.volume_fraction, self.barrier = radius, volume_fraction, barrier
+    def __init__(self, radius, volume_fraction, barrier, valley="ellipsoid"):
+        super().__init__(volume_fraction, valley)
+        self.radius, self.barrier = radius, barrier
+        self.number = 3 * volume_fraction / (4 * np.pi * radius ** 3)
 
-    def rate(self, state):
-        band, number = state.band, 3 * self.volume_fraction / (4 * np.pi * self.radius ** 3)
+    def _cross_section(self, band, energy):
+        k = float(band.wavevector(energy))
+        inside = None if self.barrier is None else _wells(k, float(band.scattering_mass(energy)), self.barrier)
+        return sphere_cross_section(k, inside, self.radius)
 
-        def sigma(e):
-            k = float(band.wavevector(e))
-            inside = None if self.barrier is None else _wells(k, float(band.scattering_mass(e)), self.barrier)
-            return sphere_cross_section(k, inside, self.radius)
+    def _spherical(self, state):
+        sigma = _interpolated(lambda e: self._cross_section(state.band, e), state.energy)
+        return self.number * state.band.scattering_velocity(state.energy) * sigma
 
-        return number * band.scattering_velocity(state.energy) * _interpolated(sigma, state.energy)
+    def _ellipsoidal(self, state):
+        if self.barrier == 0:
+            return np.zeros((2, state.energy.size))
+
+        def spherical(e):
+            if e.size == 1:
+                return np.array([self._cross_section(state.band, e[0])])
+            return _interpolated(lambda x: self._cross_section(state.band, x), e)
+
+        return self.number * sphere_rates(state.band, self.radius, self.barrier, state.energy, spherical)
 
 
 class CylindricalInclusions(Mechanism):
@@ -131,21 +195,25 @@ class CylindricalInclusions(Mechanism):
         return number * band.scattering_velocity(state.energy) * _interpolated(mean, state.energy, 60)
 
 
-class ConvexPores(Mechanism):
+class ConvexPores(_InValleys):
     """Impenetrable convex pores of any shape, random orientation, short-wavelength (geometric) limit.
 
     The mean projected area of a convex body is a quarter of its surface S, so rate = phi v S / (4 V) and the
-    lifetime is 4 l_c / (phi v), with the characteristic length l_c = V / S.
+    lifetime is 4 l_c / (phi v), with the characteristic length l_c = V / S. This holds for spherical valleys;
+    ellipsoidal ones multiply the rate by a constant, 1.37 for silicon.
     """
 
     name = "convex pores"
 
-    def __init__(self, characteristic_length, volume_fraction):
-        _check(volume_fraction)
-        self.length, self.volume_fraction = characteristic_length, volume_fraction
+    def __init__(self, characteristic_length, volume_fraction, valley="ellipsoid"):
+        super().__init__(volume_fraction, valley)
+        self.length = characteristic_length
 
-    def rate(self, state):
+    def _spherical(self, state):
         return self.volume_fraction * state.band.scattering_velocity(state.energy) / (4 * self.length)
+
+    def _ellipsoidal(self, state):
+        return np.outer(geometric_factors(state.band), self._spherical(state))
 
 
 # ------------------------------------------------------------------ Born approximation
@@ -207,7 +275,7 @@ def born_validity(barrier, size, energy, band):
     return np.abs(barrier) / tolerated
 
 
-class BornInclusions(Mechanism):
+class BornInclusions(_InValleys):
     """Weak inclusions of any supported shape, random orientation, Born approximation.
 
     Parameters
@@ -217,14 +285,15 @@ class BornInclusions(Mechanism):
     volume_fraction : float
     barrier : float
         eV. A warning is issued if it is too high for the Born approximation at the mean transport energy.
+    valley : {"ellipsoid", "sphere"}
+        Integrate over the ellipsoidal energy surfaces of the band, or over the equivalent spheres.
     """
 
     name = "Born inclusions"
 
-    def __init__(self, shape, dimensions, volume_fraction, barrier):
-        _check(volume_fraction)
-        self.shape, self.dimensions = shape, tuple(dimensions)
-        self.volume_fraction, self.barrier = volume_fraction, barrier
+    def __init__(self, shape, dimensions, volume_fraction, barrier, valley="ellipsoid"):
+        super().__init__(volume_fraction, valley)
+        self.shape, self.dimensions, self.barrier = shape, tuple(dimensions), barrier
         self.volume = form_factor(shape, dimensions, np.zeros(3))[1]
 
     def mean_square_element(self, q, order=20):
@@ -239,14 +308,27 @@ class BornInclusions(Mechanism):
                       for x in q.ravel()]).reshape(q.shape)
         return (self.barrier * self.volume) ** 2 * f
 
-    def rate(self, state):
-        band = state.band
+    def _table(self, state, stretch=1.0):
+        """Squared element against momentum transfer, up to the longest chord of the energy surface."""
+        q = np.linspace(0, 2 * stretch * float(state.band.wavevector(state.energy[-1])), 600)
+        table = self.mean_square_element(q)
+        return lambda x: np.interp(x, q, table)
+
+    def _spherical(self, state):
+        return self.volume_fraction / self.volume * golden_rule(self._table(state), state.band, state.energy)
+
+    def _ellipsoidal(self, state):
+        band, table = state.band, self._table(state, scaled_axes(state.band)[0])
+        root = np.linspace(np.sqrt(state.energy[-1]) / 400, np.sqrt(state.energy[-1]), 80)
+        coarse = born_rates(table, band, root ** 2) / band.dos_per_valley(root ** 2)
+        curve = PchipInterpolator(root, np.log(coarse + TINY), axis=1)
+        smooth = np.exp(curve(np.clip(np.sqrt(state.energy), root[0], root[-1])))
+        return self.volume_fraction / self.volume * smooth * band.dos_per_valley(state.energy)
+
+    def axis_rates(self, state):
         size = (3 * self.volume / (4 * np.pi)) ** (1 / 3)
         typical = max(state.fermi_level, 0) + 0.0259 * state.temperature / 300
-        if born_validity(self.barrier, size, typical, band) > 0.5:
+        if born_validity(self.barrier, size, typical, state.band) > 0.5:
             warnings.warn(f"a {self.barrier:g} eV barrier is too high for the Born approximation at this size; use "
-                          "SphericalInclusions, CylindricalInclusions or ConvexPores", stacklevel=2)
-        q = np.linspace(0, 2 * float(band.wavevector(state.energy[-1])), 600)
-        table = self.mean_square_element(q)
-        number = self.volume_fraction / self.volume
-        return number * golden_rule(lambda x: np.interp(x, q, table), band, state.energy)
+                          "SphericalInclusions, CylindricalInclusions or ConvexPores", stacklevel=3)
+        return super().axis_rates(state)

@@ -14,6 +14,7 @@ conductivity, Lorenz number and mobility. You can use it to
 - interpret your own measurements, with a [notebook made to be adapted](ElectronTransport.ipynb),
 - find the best doping and the most that energy filtering could add,
 - study how pores, inclusions, grain boundaries and alloying change transport,
+- compute scattering by inclusions on ellipsoidal energy surfaces, as in silicon,
 - add a scattering mechanism of your own in a few lines.
 
 Silicon and silicon-germanium are ready to use, and any material with a nonparabolic or tabulated band can be added.
@@ -46,6 +47,14 @@ Pores lower the thermal conductivity, but also the power factor. Hosseini, Roman
 showed how a higher carrier concentration can win back part of the loss.
 
 <p align="center"><img src="archive/2021/Figs/TOC_1.png" alt="Power factor of porous silicon against carrier concentration for several pore shapes" width="520"></p>
+
+### Inclusions in a crystal with ellipsoidal bands
+
+In silicon, the energy surfaces of the electrons are ellipsoids, not spheres. How strongly an inclusion scatters an electron
+then depends on the direction of motion as well as the energy. Both papers above treat this by integrating the scattering
+rate over the ellipsoidal surface. ThermoElectric does the same for any material with ellipsoidal valleys, for weak
+barriers as in the papers and also for high ones. The method is explained under
+[Scattering on ellipsoidal energy surfaces](#scattering-on-ellipsoidal-energy-surfaces).
 
 ### Alloys with pores and grain boundaries
 
@@ -129,9 +138,9 @@ checklist to go through before you publish.
 | Intervalley phonons | `IntervalleyPhonons` | absorption and emission, six branches for silicon |
 | Ionized impurities | `IonizedImpurities` | screening by all valleys (RPA) and exact phase shifts; Born and Thomas–Fermi as options |
 | Alloy disorder | `AlloyDisorder` | Harrison–Hauser |
-| Spheres and cylinders | `SphericalInclusions`, `CylindricalInclusions` | exact partial waves, any barrier or well |
-| Pores of other shapes | `ConvexPores` | geometric limit from the volume-to-surface ratio |
-| Weak inclusions | `BornInclusions` | form factors of spheres, boxes, cylinders and prisms, with a validity warning |
+| Spheres and cylinders | `SphericalInclusions`, `CylindricalInclusions` | full solution of the wave equation, any barrier or well; ellipsoidal valleys for spheres |
+| Pores of other shapes | `ConvexPores` | geometric limit from the volume-to-surface ratio, ellipsoidal valleys |
+| Weak inclusions | `BornInclusions` | form factors of spheres, boxes, cylinders and prisms on ellipsoidal valleys, with a validity warning |
 | Grain boundaries | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
 | Energy filtering | `ideal_filtering`, `best_threshold`, `PhenomenologicalFilter` | upper bound, or a constant extra rate |
@@ -322,8 +331,8 @@ $$
 
 For a pore, $U_0$ is the electron affinity. For a second phase, it is the band offset, negative for a well.
 
-**Any barrier height.** `SphericalInclusions` and `CylindricalInclusions` match the wave function at the surface and sum all
-partial waves. This is exact for one inclusion. The rate is $N\thinspace v\thinspace \sigma_{tr}$ for $N$ inclusions per volume, so the volume
+**Any barrier height.** `SphericalInclusions` and `CylindricalInclusions` solve the wave equation inside and outside the
+inclusion and sum all partial waves. This is exact for one inclusion. The rate is $N\thinspace v\thinspace \sigma_{tr}$ for $N$ inclusions per volume, so the volume
 fraction should stay small.
 
 **Weak barriers.** Fermi's golden rule gives the rate from the matrix element of the potential:
@@ -364,9 +373,9 @@ $\kappa_e$ and the lattice thermal conductivity by the same factor (`effective_m
 
 *Silicon at 500 K with a pore barrier of 4.05 eV. Scattering and the lost volume are both included.*
 
-Pores of a few nanometres at 5 % porosity lower the highest power factor by 15 to 20 %, and the best doping moves up by about
+Pores of a few nanometres at 5 % porosity lower the highest power factor by 15 to 25 %, and the best doping moves up by about
 10 % (left). The radius matters as much as the porosity (right). Large pores cost little more than the volume they take. Small ones
-scatter more, because the same volume then has more surface: at 5 % porosity, the loss grows from 8 % at 30 nm to 30 % at 1 nm.
+scatter more, because the same volume then has more surface: at 5 % porosity, the loss grows from 8 % at 30 nm to 34 % at 1 nm.
 
 **Which inclusions raise the Seebeck coefficient?** The map covers a range of radii and band offsets at one doping and
 temperature:
@@ -376,10 +385,71 @@ temperature:
 *Silicon with 5 % spheres at 600 K. Only scattering is included. Blue is a gain, red a loss.*
 
 Small wells raise the Seebeck coefficient most, here by up to 11 %, because they scatter slow electrons more than fast ones. The gain
-in power factor is small (1.4 % at a radius of 1.2 nm and an offset of −0.17 eV), since the conductivity falls too. High barriers act
+in power factor is below 1 %, since the conductivity falls too. High barriers act
 like hard walls and change mainly the conductivity. The best combination depends on the material, doping and temperature, so draw this
 map for your own case with `inclusion_map` in `examples/readme_figures.py`. Treat radii near 1 nm as a guide only: such an inclusion
 has few atoms, and its potential has no sharp edge.
+
+### Scattering on ellipsoidal energy surfaces
+
+An inclusion scatters an electron from $\mathbf k$ to any $\mathbf k'$ of the same energy. In silicon these states lie on an
+ellipsoid, about 2.3 times longer along the valley than across it. The golden rule becomes an integral over that surface, as
+in both silicon papers:
+
+$$
+\frac{1}{\tau(\mathbf k)} = \frac{N}{(2\pi)^2\hbar}\int_{E(\mathbf k')=E(\mathbf k)}
+\frac{|M_{\mathbf{kk}'}|^2}{|\nabla_{\mathbf k'} E|}\thinspace(1-\cos\theta)\enspace dS'
+$$
+
+The size of $\mathbf q=\mathbf k-\mathbf k'$, and so the matrix element, now depends on both directions and not only on the
+angle between them. ThermoElectric evaluates the integral in four steps.
+
+**1. Scale the axes.** With $k_i=\sqrt{m_i/m_d}\enspace w_i$, the ellipsoid becomes a sphere of radius $K$, with
+$\hbar^2K^2/2m_d=E(1+\alpha E)$ (Herring & Vogt, Phys. Rev. 101, 944 (1956)). The weight $dS'/|\nabla E|$ then is the same in every direction
+$\mathbf n'$ of that sphere, and
+
+$$
+q^2 = K^2\left[\frac{m_l}{m_d}\thinspace(n_l-n_l')^2+\frac{m_t}{m_d}\thinspace(\mathbf n_t-\mathbf n_t')^2\right]
+$$
+
+In real space the same step stretches a sphere of radius $r_0$ into a spheroid with the semi-axes $r_0\sqrt{m_l/m_d}$ and
+$r_0\sqrt{m_t/m_d}$. Its volume does not change. Scattering of an electron with an ellipsoidal band by a sphere is therefore the same problem as
+scattering of an electron with a spherical band by a spheroid.
+
+**2. Find the scattering $W$ between two directions.** `BornInclusions` puts $q$ into the matrix elements above. `SphericalInclusions`
+solves the wave equation for the spheroid. Its partial waves are coupled, because the spheroid is not round.
+
+**3. Take the momentum lost along each axis.** For a spherical band, this gives back the factor $1-\cos\theta$.
+
+$$
+\frac{1}{\tau_i} = \frac{\left\langle W\thinspace(n_i-n_i')^2\right\rangle}{2\left\langle n_i^2\right\rangle}, \qquad i = l, t
+$$
+
+**4. Average over the valleys.** In a cubic crystal each axis counts with its share in the conductivity:
+
+$$
+\frac{1}{\tau_{np}} = \frac{m_l^{-1}\thinspace\tau_l^{-1}+2\thinspace m_t^{-1}\thinspace\tau_t^{-1}}{m_l^{-1}+2\thinspace m_t^{-1}}
+$$
+
+![Ellipsoidal energy surface, scaled inclusion, and scattering rates along and across the valley](docs/images/readme_ellipsoid.png)
+
+*Silicon. Left: a transition on the energy surface. Middle: a sphere of 4 nm radius after the scaling. Right: the rates.
+Dashed: a spherical valley with the same number of states.*
+
+Electrons lose their motion across the valley 3 to 4 times faster than their motion along it. The average rate is about a third higher
+than for a spherical valley. For pores much larger than the wavelength, step 3 can be done by hand and gives a factor of 1.37 for silicon, whatever
+the shape of the pores, if they are oriented at random. `ConvexPores` includes it.
+
+```python
+s = te.carrier_state(te.silicon(), temperature=300, density=1e26)
+spheres = te.SphericalInclusions(radius=4e-9, volume_fraction=0.05, barrier=0.3)
+along, across = spheres.axis_rates(s)                                   # 1/s on s.energy
+average = spheres.rate(s)                                               # what TransportModel uses
+round_valley = te.SphericalInclusions(4e-9, 0.05, 0.3, valley="sphere").rate(s)     # for comparison
+```
+
+For another material, give its two masses to `EllipsoidalBand`. The original MATLAB programs, which sum over triangles on the
+ellipsoid, are in [`archive/2021/Matlab`](https://github.com/ariahosseini/ThermoElectric/tree/master/archive/2021/Matlab).
 
 ### Grain boundaries
 

@@ -8,7 +8,9 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | Doping of 10¹⁷–10¹⁹ cm⁻³ in silicon | mobility up to 1.8 times too high | compare with a measured mobility |
 | Doping near or above 10²⁰ cm⁻³ | mobility 1.2 to 1.5 times too high at 1–3 × 10²⁰ and 2.4 times at 10²¹ (300 K); dopants may precipitate | use the measured Hall density at each temperature |
 | Doping near 10¹⁶ cm⁻³ in silicon | mobility steps by about 2 % where the impurity model changes from Born to phase shifts | none needed; use `method="born"` for a smooth curve at low doping |
-| Strongly anisotropic valleys | impurities and inclusions scatter as in a sphere-shaped valley with the same number of states | compare with a measured mobility |
+| Ellipsoidal valleys: impurities, cylinders | they scatter as in a spherical valley with the same number of states | compare with a measured mobility |
+| Ellipsoidal valleys: spheres, pores, weak inclusions | the rates along and across a valley are averaged into one; if inclusions were the only scatterers in silicon, this would make the conductivity up to 18 % too low, and far less with phonons and impurities present | read the two rates with `axis_rates` |
+| Spheres with a wave vector times radius above 14 | the ratio to a spherical valley is held constant | none needed for high barriers; for weak ones use `BornInclusions` |
 | Hall density | the Hall factor shifts it by 10 to 20 % | repeat the calculation at both ends of the range |
 | High temperature, light doping | the other band conducts too | solve both bands and use `combine_bands` |
 | Mean free path near the wavelength (a few nm) | the Boltzmann equation stops being reliable | treat the result as an effective description |

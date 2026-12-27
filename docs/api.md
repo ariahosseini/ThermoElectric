@@ -45,6 +45,9 @@
 .. automodule:: ThermoElectric.scattering.inclusions
    :members:
 
+.. automodule:: ThermoElectric.scattering.ellipsoid
+   :members:
+
 .. automodule:: ThermoElectric.scattering.boundaries
    :members:
 ```

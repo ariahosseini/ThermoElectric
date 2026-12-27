@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0
+
+### Added
+
+- Scattering by spheres, convex pores and weak inclusions on the ellipsoidal energy surfaces of the band, for any barrier.
+  `axis_rates` gives the rates along and across a valley. The README explains the method.
+
+### Changed
+
+- This is the default for an `EllipsoidalBand` with two different masses. In silicon the rates are about a third higher than
+  in 2.0.0, which used a spherical valley; `valley="sphere"` gives the earlier result.
+
 ## 2.0.0
 
 A new core that keeps the scope of version 1 and is meant for reuse with other materials and samples.

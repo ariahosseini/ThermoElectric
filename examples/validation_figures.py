@@ -60,7 +60,7 @@ def inclusions():
     hard = sphere_cross_section(k, None, r)
     s = te.carrier_state(te.silicon(), 300, 1e26)
     speed = float(band.scattering_velocity(energy)) * 3 * 0.05 / (4 * np.pi * r ** 3)
-    weak = np.interp(energy, s.energy, te.BornInclusions("sphere", (r,), 0.05, 1e-3).rate(s)) / speed / hard
+    weak = np.interp(energy, s.energy, te.BornInclusions("sphere", (r,), 0.05, 1e-3, valley="sphere").rate(s)) / speed / hard
     ax.semilogx(size, [sphere_cross_section(k, _wells(k, m, u), r) / hard for u in size], color=BLUE, label="barrier, exact")
     ax.semilogx(size, [sphere_cross_section(k, _wells(k, m, -u), r) / hard for u in size], color=ORANGE, label="well, exact")
     ax.semilogx(size, weak * (size / 1e-3) ** 2, color=INK, ls="--", lw=1.5, label="Born approximation, both")

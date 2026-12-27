@@ -62,7 +62,7 @@ The rates along and across the valleys of silicon were checked in five ways:
 | Check | Agreement |
 |---|---|
 | Weak barriers: full solution against the Born approximation | 0.1 % |
-| Weak barriers: scaled integral against a direct sum over triangles on the ellipsoid, as in the 2021 programs | 2 % (size of the mesh) |
+| Weak barriers: scaled integral against a direct sum over triangles on the ellipsoid | 2 % (size of the mesh) |
 | Barriers and wells of medium height: integral equation solved on a cubic grid, a separate program | 0.2 to 1 % (size of the grid) |
 | Hard walls, long waves: $4\pi C^2$, with the electrostatic capacitance $C$ of a spheroid | 0.3 % |
 | Hard walls, short waves: reflection from the surface of a spheroid | 1 to 2 % across and 8 to 9 % along the valley at a radius of 60 nm |

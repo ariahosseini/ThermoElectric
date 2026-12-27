@@ -402,7 +402,8 @@ $$
 $$
 
 The size of $\mathbf q=\mathbf k-\mathbf k'$, and so the matrix element, now depends on both directions and not only on the
-angle between them. ThermoElectric evaluates the integral in four steps.
+angle between them. The factor $1-\cos\theta$ is exact for a spherical band, where all states of one energy have the same speed. On an
+ellipsoid, ThermoElectric replaces it with the momentum lost along each axis (step 3). The calculation has four steps.
 
 **1. Scale the axes.** With $k_i=\sqrt{m_i/m_d}\enspace w_i$, the ellipsoid becomes a sphere of radius $K$, with
 $\hbar^2K^2/2m_d=E(1+\alpha E)$ (Herring & Vogt, Phys. Rev. 101, 944 (1956)). The weight $dS'/|\nabla E|$ then is the same in every direction
@@ -448,8 +449,9 @@ average = spheres.rate(s)                                               # what T
 round_valley = te.SphericalInclusions(4e-9, 0.05, 0.3, valley="sphere").rate(s)     # for comparison
 ```
 
-For another material, give its two masses to `EllipsoidalBand`. The original MATLAB programs, which sum over triangles on the
-ellipsoid, are in [`archive/2021/Matlab`](https://github.com/ariahosseini/ThermoElectric/tree/master/archive/2021/Matlab).
+For another material, give its two masses to `EllipsoidalBand`. The MATLAB programs of 2021, which sum over triangles on the
+ellipsoid, are kept as a record in [`archive/2021/Matlab`](https://github.com/ariahosseini/ThermoElectric/tree/master/archive/2021/Matlab).
+They use the Born approximation and other choices for the angle and the gradient, so their rates differ from those of the package.
 
 ### Grain boundaries
 

@@ -1,5 +1,5 @@
 """ThermoElectric: electron transport in bulk and nanostructured thermoelectric materials."""
-from . import constants, datasets, effective_medium, io
+from . import constants, datasets, effective_medium, io, published
 from .bands import Band, EllipsoidalBand, TabulatedBand
 from .carriers import (
     CarrierState,
@@ -24,7 +24,7 @@ __all__ = ["Band", "CarrierState", "EllipsoidalBand", "FitResult", "IntervalleyP
            "PhenomenologicalFilter", "TabulatedBand", "TransportModel", "TransportResult", "best_threshold",
            "bulk_silicon_model", "carrier_density", "carrier_state", "coefficients", "combine_bands", "constants",
            "datasets", "debye_length", "effective_medium", "fermi_dirac", "fermi_integral", "fermi_level",
-           "fermi_window", "fit_conductivity", "ideal_filtering", "io", "screening_length", "silicon",
+           "fermi_window", "fit_conductivity", "ideal_filtering", "io", "published", "screening_length", "silicon",
            "silicon_germanium", "total_density", *_scattering]
 
 _RENAMED = {     # names of version 1 and their replacements

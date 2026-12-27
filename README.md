@@ -368,7 +368,8 @@ Pores of a few nanometres at 5 % porosity lower the highest power factor by 15 t
 10 % (left). The radius matters as much as the porosity (right). Large pores cost little more than the volume they take. Small ones
 scatter more, because the same volume then has more surface: at 5 % porosity, the loss grows from 8 % at 30 nm to 30 % at 1 nm.
 
-**Which inclusions raise the Seebeck coefficient?** The map covers every radius and band offset for one doping and temperature:
+**Which inclusions raise the Seebeck coefficient?** The map covers a range of radii and band offsets at one doping and
+temperature:
 
 ![Change of the Seebeck coefficient and power factor against radius and band offset](docs/images/readme_inclusion_map.png)
 
@@ -484,8 +485,8 @@ published.silicon_model().solve(500, 1e26)
 ```
 
 [`examples/reproduce_2021_silicon.py`](examples/reproduce_2021_silicon.py) draws the curves with and without SiC. The
-original scripts, data and figures are in [`archive/2021`](archive/2021). Code written for version 1 of this package needs
-small changes, listed in the [changelog](CHANGELOG.md).
+original scripts, data and figures are in [`archive/2021`](archive/2021). The functions of
+version 1 have new names and use SI units; the [changelog](CHANGELOG.md) lists the replacements.
 
 ## Data included
 

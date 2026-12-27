@@ -24,16 +24,17 @@ Devices 30, 764 (1983), for phosphorus.
 | 2.8 × 10²⁰ | 72 | 50 | 1.44 |
 | 10²¹ | 48 | 20 | 2.36 |
 
-The model is too high from about 10¹⁷ cm⁻³ on, by up to 1.8 times near 10¹⁸ and 2.4 times at 10²¹. Repeated scattering by neighbouring dopants and scattering between electrons are not included, and at the
-highest doping some dopants cluster or precipitate.
+The model is too high above a few 10¹⁶ cm⁻³, by up to 1.8 times near 10¹⁸ and 2.4 times at 10²¹. Repeated scattering by
+neighbouring dopants and scattering between electrons are not included. At the highest doping, some dopants cluster or
+precipitate.
 
 **Doped nanocrystalline silicon, 320–1200 K.** The measurements are the parent sample of arXiv:2110.13375, with the measured
 Hall density as input.
 
 - With nothing fitted, the Seebeck coefficient agrees within 11 %. The conductivity is 2.2 to 2.6 times too high. The
   ratio is nearly constant, and it measures the scattering that the sample adds to an ideal crystal.
-- With one factor on the impurity rate fitted to the conductivity (3.4 ± 0.1), the conductivity agrees within 11 % and the
-  Seebeck coefficient within 15 % (rms).
+- With one factor on the impurity rate fitted to the conductivity (3.4 ± 0.1), the rms error is 11 % for the
+  conductivity and 15 % for the Seebeck coefficient, which was not fitted.
 - With a limited mean free path instead (2.5 ± 0.1 nm), the numbers are 9 % and 12 %.
 
 Both fits describe the sample about equally well, so the conductivity alone does not identify the mechanism.
@@ -43,7 +44,7 @@ Both fits describe the sample about equally well, so the conductivity alone does
 ![Conductivity and Seebeck coefficient of n-type SiGe](images/validation_sige.png)
 
 n-type Si₀.₇Ge₀.₃, reported by Vining, J. Appl. Phys. 69, 331 (1991). One alloy potential (1.17 eV) was fitted to all 15
-conductivities, which then agree within 10 % (rms). The Seebeck coefficients are predicted within 8 %. The measured
+conductivities, with an rms error of 10 %. The Seebeck coefficients are predicted within 8 %. The measured
 conductivity falls faster with temperature than the model. The density is known at room temperature only.
 
 ## Inclusions

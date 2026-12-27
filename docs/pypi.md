@@ -41,6 +41,6 @@ model.with_(particles).solve(600, 1e26).seebeck
 - [README](https://github.com/ariahosseini/ThermoElectric#readme) with the theory, equations and figures
 - [Documentation](https://thermoelectric.readthedocs.io), with the comparison to measurements and the limits of the models
 - [Notebook](https://github.com/ariahosseini/ThermoElectric/blob/master/ElectronTransport.ipynb) to adapt to your own material and data
-- [Papers to cite](https://github.com/ariahosseini/ThermoElectric#citing)
+- [How to cite](https://github.com/ariahosseini/ThermoElectric#citing) the software ([doi:10.5281/zenodo.3355782](https://doi.org/10.5281/zenodo.3355782)) and the papers
 
 MIT license.

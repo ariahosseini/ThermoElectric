@@ -4,7 +4,7 @@ Electron transport in bulk and nanostructured thermoelectric materials: conducti
 electronic thermal conductivity and mobility from a band, a carrier density and a list of scattering mechanisms.
 
 ```bash
-pip install "ThermoElectric[notebook] @ git+https://github.com/ariahosseini/ThermoElectric.git"
+pip install "ThermoElectric[notebook]"
 ```
 
 ```python

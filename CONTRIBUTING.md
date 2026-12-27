@@ -20,4 +20,8 @@ coefficient in a test or in the pull request.
 
 **The notebook** is run by the automatic checks. Run it from top to bottom before you commit it.
 
+**A release** starts with a pull request that sets the new version in `ThermoElectric/__init__.py` and `CITATION.cff` (with its
+`date-released`) and describes the changes in `CHANGELOG.md`. After the merge, publish a GitHub release with the tag `v` plus the
+version, such as `v2.2.0`. PyPI and Zenodo then receive it automatically.
+
 By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).

@@ -3,6 +3,8 @@
 [![CI](https://github.com/ariahosseini/ThermoElectric/actions/workflows/ci.yml/badge.svg)](https://github.com/ariahosseini/ThermoElectric/actions/workflows/ci.yml)
 [![Documentation](https://readthedocs.org/projects/thermoelectric/badge/?version=latest)](https://thermoelectric.readthedocs.io)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ariahosseini/ThermoElectric/blob/master/ElectronTransport.ipynb)
+[![PyPI](https://img.shields.io/pypi/v/ThermoElectric)](https://pypi.org/project/ThermoElectric/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.3355782.svg)](https://doi.org/10.5281/zenodo.3355782)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Electron transport in bulk and nanostructured thermoelectric materials.
@@ -71,10 +73,15 @@ In Si₀.₈Ge₀.₂, alloying, grain boundaries and pores act together. The sa
 ## Install
 
 ```bash
-pip install "ThermoElectric[notebook] @ git+https://github.com/ariahosseini/ThermoElectric.git"
+pip install "ThermoElectric[notebook]"
 ```
 
 It needs Python 3.10 or later, NumPy 2 and SciPy. Leave out `[notebook]` if you do not want Jupyter and Matplotlib.
+For changes that are not in a release yet, install the newest code instead:
+
+```bash
+pip install "ThermoElectric[notebook] @ git+https://github.com/ariahosseini/ThermoElectric.git"
+```
 
 ## Quick start
 
@@ -689,8 +696,26 @@ doping levels, and a first-principles band structure of silicon. Load them with 
 
 ## Citing
 
-If this package helps your research, please cite the repository (GitHub's "Cite this repository" button) and the papers it
-grew from:
+If this package helps your research, please cite the software and the papers it grew from.
+
+The software is archived on Zenodo. The DOI [10.5281/zenodo.3355782](https://doi.org/10.5281/zenodo.3355782) stands for all
+versions and leads to the newest one:
+
+```bibtex
+@software{hosseini_thermoelectric,
+  author    = {Hosseini, S. Aria},
+  title     = {{ThermoElectric}},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.3355782},
+  url       = {https://github.com/ariahosseini/ThermoElectric}
+}
+```
+
+So that others can repeat your calculation exactly, also give the version you used (`te.__version__`). Each version has its own
+DOI on the Zenodo page; for 2.2.0 it is [10.5281/zenodo.25679248](https://doi.org/10.5281/zenodo.25679248).
+
+The papers:
 
 1. S. A. Hosseini, G. Romano, P. A. Greaney, *Mitigating the Effect of Nanoscale Porosity on Thermoelectric Power Factor of
    Si*, ACS Appl. Energy Mater. **4**, 1915–1923 (2021). [doi:10.1021/acsaem.0c02640](https://doi.org/10.1021/acsaem.0c02640)

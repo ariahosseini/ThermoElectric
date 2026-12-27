@@ -3,7 +3,20 @@ message: "If this software helps your research, please cite it and the papers it
 title: "ThermoElectric"
 type: software
 version: 2.2.0
+date-released: 2026-12-27
+doi: 10.5281/zenodo.3355782        # all versions
 license: MIT
+abstract: >-
+  Electron transport in bulk and nanostructured thermoelectric materials: conductivity, Seebeck coefficient, power factor,
+  electronic thermal conductivity, Lorenz number and mobility from the Boltzmann transport equation in the relaxation-time
+  approximation.
+keywords:
+  - thermoelectrics
+  - electron transport
+  - Boltzmann transport equation
+  - Seebeck coefficient
+  - energy filtering
+  - nanostructured silicon
 repository-code: "https://github.com/ariahosseini/ThermoElectric"
 authors:
   - family-names: Hosseini

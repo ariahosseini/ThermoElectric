@@ -1,0 +1,12 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.venv/
+build/
+dist/
+docs/_build/
+.DS_Store
+/transport_results.csv
+/silicon_1e20.csv

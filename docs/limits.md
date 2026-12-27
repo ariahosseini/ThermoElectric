@@ -1,0 +1,22 @@
+# Limits
+
+**Read the conductivity as an upper estimate** unless you fit it to a sample. The model describes a crystal that contains
+only the mechanisms you list. Real samples add grain boundaries, precipitates and dopant clusters.
+
+| Situation | What happens | What to do |
+|---|---|---|
+| Doping of 10¹⁷–10¹⁹ cm⁻³ in silicon | mobility up to 1.8 times too high | compare with a measured mobility |
+| Doping near or above 10²⁰ cm⁻³ | mobility 1.2 to 1.5 times too high at 1–3 × 10²⁰ and 2.4 times at 10²¹ (300 K); dopants may precipitate | use the measured Hall density at each temperature |
+| Doping near 10¹⁶ cm⁻³ in silicon | mobility steps by about 2 % where the impurity model changes from Born to phase shifts | none needed; use `method="born"` for a smooth curve at low doping |
+| Strongly anisotropic valleys | impurities and inclusions scatter as in a sphere-shaped valley with the same number of states | compare with a measured mobility |
+| Hall density | the Hall factor shifts it by 10 to 20 % | repeat the calculation at both ends of the range |
+| High temperature, light doping | the other band conducts too | solve both bands and use `combine_bands` |
+| Mean free path near the wavelength (a few nm) | the Boltzmann equation stops being reliable | treat the result as an effective description |
+| Large volume fraction of inclusions | they no longer scatter independently | keep it to a few percent |
+| Pores closer than the mean free path | the effective-medium factor and the scattering overlap | check both limits |
+| High barriers in `BornInclusions` | the rate is far too large | use the exact classes; the warning tells you |
+| Strain, quantum confinement, tunnelling through thin barriers | not included | use another method |
+| Lattice thermal conductivity | not calculated | measure it, or use a phonon code |
+
+**Fitted factors.** `IonizedImpurities(empirical_factor=...)` is a number for one sample over the range of its data. Report it
+as a fit.

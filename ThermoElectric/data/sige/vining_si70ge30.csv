@@ -1,0 +1,34 @@
+# n-type Si0.7Ge0.3, measurements reported by C. B. Vining, J. Appl. Phys. 69, 331 (1991).
+# Read from the markers in Fig. 5 of Hosseini et al., Nanomaterials 11, 2591 (2021); reading error about 2 percent.
+# Densities are assigned to the curves so that the conductivity rises with doping.
+density_1/m^3,quantity,temperature_K,value_SI
+2.2e+25,conductivity,300,31700
+2.2e+25,conductivity,397,27900
+2.2e+25,conductivity,493,25300
+2.2e+25,conductivity,594,22100
+2.2e+25,conductivity,715,18000
+2.2e+25,conductivity,853,15100
+2.2e+25,seebeck,307,-0.0002519
+2.2e+25,seebeck,400,-0.0002842
+2.2e+25,seebeck,496,-0.0003037
+2.2e+25,seebeck,596,-0.0003217
+2.2e+25,seebeck,718,-0.0003365
+2.2e+25,seebeck,856,-0.0003445
+6.75e+25,conductivity,323,75000
+6.75e+25,conductivity,363,71200
+6.75e+25,conductivity,424,60500
+6.75e+25,conductivity,514,52300
+6.75e+25,conductivity,609,45100
+6.75e+25,seebeck,333,-0.0001651
+6.75e+25,seebeck,366,-0.0001783
+6.75e+25,seebeck,426,-0.0002053
+6.75e+25,seebeck,513,-0.0002244
+6.75e+25,seebeck,608,-0.0002487
+1.45e+26,conductivity,316,1.369e+05
+1.45e+26,conductivity,450,1.079e+05
+1.45e+26,conductivity,507,97700
+1.45e+26,conductivity,586,84000
+1.45e+26,seebeck,322,-0.0001069
+1.45e+26,seebeck,449,-0.0001471
+1.45e+26,seebeck,507,-0.0001577
+1.45e+26,seebeck,587,-0.0001773

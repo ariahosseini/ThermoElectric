@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ThermoElectric"
+description = "Electron transport in bulk and nanostructured thermoelectric materials"
+readme = "README.md"
+authors = [{ name = "S. Aria Hosseini" }]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["numpy>=2.0", "scipy>=1.13"]
+dynamic = ["version"]
+keywords = ["thermoelectrics", "Boltzmann transport", "electron scattering", "Seebeck coefficient", "semiconductors"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+
+[project.optional-dependencies]
+notebook = ["matplotlib>=3.8", "jupyter"]
+test = ["pytest>=8", "ruff>=0.6"]
+docs = ["sphinx>=7", "furo", "myst-parser>=3"]
+
+[project.urls]
+Documentation = "https://thermoelectric.readthedocs.io"
+Source = "https://github.com/ariahosseini/ThermoElectric"
+
+[tool.setuptools]
+include-package-data = false
+packages = ["ThermoElectric", "ThermoElectric.scattering", "ThermoElectric.tests"]
+
+[tool.setuptools.dynamic]
+version = { attr = "ThermoElectric.__version__" }
+
+[tool.setuptools.package-data]
+ThermoElectric = ["data/**/*", "tests/data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["ThermoElectric"]
+addopts = "--doctest-modules"
+
+[tool.ruff]
+line-length = 130
+extend-exclude = ["archive"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY"]
+ignore = ["B905", "E731", "E741"]          # short lambdas and the quantum number l are fine here
+
+[tool.ruff.lint.per-file-ignores]
+"*.ipynb" = ["E", "F", "I", "B", "UP"]

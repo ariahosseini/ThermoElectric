@@ -1,0 +1,77 @@
+# Validation
+
+The figures are drawn by `examples/validation_figures.py`. The test suite checks the limiting cases and guards the
+comparisons.
+
+## Silicon
+
+![Mobility at 300 K and Seebeck coefficient of doped silicon](images/validation_silicon.png)
+
+**Mobility at 300 K.** Nothing is fitted. The measured curve is the fit of Masetti, Severi & Solmi, IEEE Trans. Electron
+Devices 30, 764 (1983), for phosphorus.
+
+| Density (cm⁻³) | Model (cm²/Vs) | Measured | Ratio |
+|---|---|---|---|
+| 10¹⁴ | 1371 | 1404 | 0.98 |
+| 10¹⁵ | 1343 | 1362 | 0.99 |
+| 10¹⁶ | 1220 | 1184 | 1.03 |
+| 10¹⁷ | 942 | 721 | 1.31 |
+| 3.0 × 10¹⁷ | 729 | 474 | 1.54 |
+| 10¹⁸ | 495 | 277 | 1.79 |
+| 3.0 × 10¹⁸ | 314 | 173 | 1.82 |
+| 10¹⁹ | 177 | 115 | 1.54 |
+| 10²⁰ | 89 | 73 | 1.22 |
+| 2.8 × 10²⁰ | 72 | 50 | 1.44 |
+| 10²¹ | 48 | 20 | 2.36 |
+
+The model is too high above a few 10¹⁶ cm⁻³, by up to 1.8 times near 10¹⁸ and 2.4 times at 10²¹. Repeated scattering by
+neighbouring dopants and scattering between electrons are not included. At the highest doping, some dopants cluster or
+precipitate.
+
+**Doped nanocrystalline silicon, 320–1200 K.** The measurements are the parent sample of arXiv:2110.13375, with the measured
+Hall density as input.
+
+- With nothing fitted, the Seebeck coefficient agrees within 11 %. The conductivity is 2.2 to 2.6 times too high. The
+  ratio is nearly constant, and it measures the scattering that the sample adds to an ideal crystal.
+- With one factor on the impurity rate fitted to the conductivity (3.4 ± 0.1), the rms error is 11 % for the
+  conductivity and 15 % for the Seebeck coefficient, which was not fitted.
+- With a limited mean free path instead (2.5 ± 0.1 nm), the numbers are 9 % and 12 %.
+
+Both fits describe the sample about equally well, so the conductivity alone does not identify the mechanism.
+
+## Silicon-germanium
+
+![Conductivity and Seebeck coefficient of n-type SiGe](images/validation_sige.png)
+
+n-type Si₀.₇Ge₀.₃, reported by Vining, J. Appl. Phys. 69, 331 (1991). One alloy potential (1.17 eV) was fitted to all 15
+conductivities, with an rms error of 10 %. The Seebeck coefficients are predicted within 8 %. The measured
+conductivity falls faster with temperature than the model. The density is known at room temperature only.
+
+## Inclusions
+
+![Scattering rate of spheres against the height of the barrier or depth of the well](images/validation_inclusions.png)
+
+For weak barriers and wells, the exact solution joins the Born approximation. For 4 nm spheres the two begin to part at about
+30 meV. High barriers approach the hard-wall limit. Wells have resonances, where an electron is nearly trapped inside; the Born
+approximation does not contain them.
+
+## Limiting cases in the test suite
+
+| Quantity | Compared with |
+|---|---|
+| Density, Fermi level | Boltzmann and degenerate limits, density–Fermi level round trip |
+| Seebeck coefficient, Lorenz number | nondegenerate limit $(5/2+r)k_B/e$; metallic limits (Mott, Wiedemann–Franz) |
+| Screening length | Debye and Thomas–Fermi limits |
+| Impurity rate | Brooks–Herring for Thomas–Fermi screening in the Born approximation |
+| Phase shifts | independent integration of the radial equation |
+| Impurity mobility | Sanborn, Allen & Mahan (1992), Fig. 2, within 16 % |
+| Spheres and cylinders | Born, low-energy and hard-wall limits |
+| Form factors | numerical integration over the shape |
+| Undoped mobility at 300 K | about 1400 cm²/Vs, measured |
+
+## The 2021 silicon model
+
+`ThermoElectric.published` keeps the parameterisation of arXiv:2110.13375 as a set. It follows the 500 K curves of that
+paper for conductivity, Seebeck coefficient, Fermi level and Lorenz number within about 1 %, with and without 5 % SiC. Its
+default counterpart uses other ingredients, listed in the module's documentation, so the two give different conductivities.
+Use the first to reproduce the paper and the second for new work.

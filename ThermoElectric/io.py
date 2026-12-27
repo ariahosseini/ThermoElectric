@@ -1,150 +1,93 @@
+"""Read VASP output and tables of measurements."""
+from pathlib import Path
+
 import numpy as np
-from os.path import expanduser
-from .util import temperature
-from scipy.interpolate import InterpolatedUnivariateSpline as Spline
+from scipy.interpolate import make_smoothing_spline
 
 
-def kpoints(path2kpoints: str, delimiter: str = None, skip_rows: int = 0) -> np.ndarray:
-    """
-    Load a 2D array of k-points (wave vectors) from a file.
+def read_doscar(path, volume, band_edge=None, gap_above=None, header=5):
+    """Density of states from a VASP DOSCAR file.
 
     Parameters
     ----------
-    path2kpoints : str
-        Path to the k-points file.
-    delimiter : str, optional
-        Delimiter for the file (default is None for comma).
-    skip_rows : int, optional
-        Number of rows to skip at the start of the file (default is 0).
+    path : str or Path
+    volume : float
+        Cell volume in m^3.
+    band_edge : float, optional
+        Energy (eV, on the file's scale) of the band edge to measure from.
+    gap_above : float, optional
+        Instead of ``band_edge``: find the first energy above this one at which the density of states is not zero.
 
     Returns
     -------
-    np.ndarray
-        Array of k-points (wave vectors).
+    energy : array
+        eV from the band edge, starting at 0.
+    dos : array
+        1/(eV m^3).
     """
-    wave_points = np.loadtxt(expanduser(path2kpoints), delimiter=delimiter, skiprows=skip_rows)
-    return wave_points
+    with open(Path(path).expanduser()) as f:
+        lines = f.readlines()
+    points = int(float(lines[header].split()[2]))
+    table = np.array([[float(v) for v in line.split()[:2]] for line in lines[header + 1:header + 1 + points]])
+    e, d = table.T
+    if band_edge is None:
+        if gap_above is None:
+            raise ValueError("give band_edge or gap_above")
+        above = np.flatnonzero((e > gap_above) & (d > 0))
+        band_edge = e[max(above[0] - 1, 0)]
+    keep = e > band_edge + 1e-9
+    return np.concatenate([[0.0], e[keep] - band_edge]), np.concatenate([[0.0], d[keep] / volume])
 
 
-def carrier_concentration(path_extrinsic_carrier: str, band_gap: np.ndarray, 
-                          Ao: float = None, Bo: float = None, Nc: float = None, 
-                          Nv: float = None, temp: np.ndarray = None) -> np.ndarray:
+def read_eigenval(path):
+    """Bands from a VASP EIGENVAL file without spin polarisation.
+
+    Returns
+    -------
+    kpoints : array, shape (k, 3)
+        Fractional coordinates.
+    bands : array, shape (k, bands)
+        Energies in eV.
     """
-    Calculate total carrier concentration from intrinsic and extrinsic carriers.
+    with open(Path(path).expanduser()) as f:
+        lines = f.readlines()
+    _, nk, nb = (int(v) for v in lines[5].split())
+    rows = [line.split() for line in lines[6:] if line.strip()]
+    k = np.array([[float(v) for v in rows[i * (nb + 1)][:3]] for i in range(nk)])
+    bands = np.array([[float(rows[i * (nb + 1) + 1 + j][1]) for j in range(nb)] for i in range(nk)])
+    return k, bands
 
-    Uses the relation: n = sqrt(Nc * Nv) * exp(-Eg / (2 * kB * T)) for intrinsic carrier concentration.
+
+def read_measurements(path, columns, units=None, **kwargs):
+    """Read a table of measurements and convert it to SI units.
 
     Parameters
     ----------
-    path_extrinsic_carrier : str
-        Path to the file with extrinsic carrier concentration data.
-    band_gap : np.ndarray
-        Band gap values.
-    Ao : float, optional
-        Fitting parameter for Nc (default is None).
-    Bo : float, optional
-        Fitting parameter for Nv (default is None).
-    Nc : float, optional
-        Effective density of states in the conduction band (default is None).
-    Nv : float, optional
-        Effective density of states in the valence band (default is None).
-    temp : np.ndarray, optional
-        Temperature array (default is None, uses default temperature range from utility function).
+    path : str or Path
+        Text file with one header line.
+    columns : dict
+        Name to column index, for example ``{"temperature": 0, "conductivity": 2}``.
+    units : dict, optional
+        Name to the factor that converts the column to SI.
+    kwargs
+        Passed to ``numpy.loadtxt`` (``delimiter=","`` for CSV files).
 
     Returns
     -------
-    np.ndarray
-        Total carrier concentration.
+    dict of arrays, sorted by temperature if there is such a column.
     """
-    k_bolt = 8.617330350e-5  # Boltzmann constant in eV/K
-    T = temp if temp is not None else temperature()
-
-    if Nc is None:
-        Nc = Ao * T ** (3 / 2)
-    if Nv is None:
-        Nv = Bo * T ** (3 / 2)
-
-    # Load extrinsic carrier concentration data
-    ex_carrier_data = np.loadtxt(expanduser(path_extrinsic_carrier), delimiter=None, skiprows=0)
-    ex_carrier_spline = Spline(ex_carrier_data[:, 0], ex_carrier_data[:, 1] * 1e6)
-    ex_carrier_concentration = ex_carrier_spline(T)
-
-    # Compute intrinsic carrier concentration
-    in_carrier = np.sqrt(Nc * Nv) * np.exp(-band_gap / (2 * k_bolt * T))
-
-    # Total carrier concentration
-    carrier = in_carrier + np.abs(ex_carrier_concentration)
-    
-    return carrier
+    kwargs.setdefault("skiprows", 1)
+    table = np.loadtxt(Path(path).expanduser(), ndmin=2, **kwargs)
+    out = {name: table[:, i] * (units or {}).get(name, 1.0) for name, i in columns.items()}
+    if "temperature" in out:
+        order = np.argsort(out["temperature"])
+        out = {name: v[order] for name, v in out.items()}
+    return out
 
 
-def band_structure(path_eigen: str, skip_lines: int, num_bands: int, num_kpoints: int) -> dict:
-    """
-    Load the electronic band structure from an "EIGENVAL" file.
-
-    Parameters
-    ----------
-    path_eigen : str
-        Path to the "EIGENVAL" file.
-    skip_lines : int
-        Number of lines to skip in the file.
-    num_bands : int
-        Number of bands.
-    num_kpoints : int
-        Number of k-points (wave vectors).
-
-    Returns
-    -------
-    dict
-        Dictionary containing k-points and electron dispersion data.
-    """
-    with open(expanduser(path_eigen)) as eigen_file:
-        for _ in range(skip_lines):
-            next(eigen_file)
-        block = [[float(value) for value in line.split()] for line in eigen_file]
-    
-    electron_dispersion = np.arange(1, num_bands + 1)
-    k_points = np.array(block[1::num_bands + 2])[:, 0:3]
-
-    for idx in range(num_kpoints):
-        dispersion = []
-        for j in range(num_bands):
-            dispersion.append(block[j + 2 + (num_bands + 2) * idx][1])
-        electron_dispersion = np.vstack([electron_dispersion, dispersion])
-
-    return {'k_points': k_points, 'electron_dispersion': np.delete(electron_dispersion, 0, axis=0)}
-
-
-def electron_density(path_density: str, header_lines: int, num_dos_points: int, 
-                     unitcell_volume: float, valley_point: int, energy: np.ndarray) -> np.ndarray:
-    """
-    Calculate the electron density of states (DoS) from a "DOSCAR" file.
-
-    Parameters
-    ----------
-    path_density : str
-        Path to the "DOSCAR" file.
-    header_lines : int
-        Number of header lines to skip in the file.
-    num_dos_points : int
-        Number of DoS points in the file.
-    unitcell_volume : float
-        Volume of the unit cell (in cubic meters).
-    valley_point : int
-        Index of the valley in the DoS data.
-    energy : np.ndarray
-        Array of energy values.
-
-    Returns
-    -------
-    np.ndarray
-        Electron density of states interpolated over the energy range.
-    """
-    dos_data = np.loadtxt(expanduser(path_density), delimiter=None, skiprows=header_lines, max_rows=num_dos_points)
-    valley_energy = dos_data[valley_point, 0]
-    
-    # Interpolate the density of states relative to the valley point
-    dos_spline = Spline(dos_data[valley_point:, 0] - valley_energy, dos_data[valley_point:, 1] / unitcell_volume)
-    density = dos_spline(energy)
-
-    return density
+def smooth(x, y, at=None, stiffness=None):
+    """Smoothing spline through noisy data (generalised cross-validation unless ``stiffness`` is given)."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    order = np.argsort(x)
+    spline = make_smoothing_spline(x[order], y[order], lam=stiffness)
+    return spline(x if at is None else np.asarray(at, dtype=float))

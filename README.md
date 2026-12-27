@@ -1,338 +1,514 @@
-ThermoElectric
-==============================
-[//]: # (Badges)
-[![GitHub Actions Build Status](https://github.com/REPLACE_WITH_OWNER_ACCOUNT/ThermoElectric/workflows/CI/badge.svg)](https://github.com/REPLACE_WITH_OWNER_ACCOUNT/ThermoElectric/actions?query=workflow%3ACI)
-[![codecov](https://codecov.io/gh/REPLACE_WITH_OWNER_ACCOUNT/ThermoElectric/branch/master/graph/badge.svg)](https://codecov.io/gh/REPLACE_WITH_OWNER_ACCOUNT/ThermoElectric/branch/master)
+# ThermoElectric
 
-<div align="justify">
+[![CI](https://github.com/ariahosseini/ThermoElectric/actions/workflows/ci.yml/badge.svg)](https://github.com/ariahosseini/ThermoElectric/actions/workflows/ci.yml)
+[![Documentation](https://readthedocs.org/projects/thermoelectric/badge/?version=latest)](https://thermoelectric.readthedocs.io)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ariahosseini/ThermoElectric/blob/master/ElectronTransport.ipynb)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A Python Tool for Design of High ZT Nanoengineered Thermoelectrics. Please visit [ThermoElectric](https://thermoelectric.readthedocs.io/en/latest/index.html#) website.
+Electron transport in bulk and nanostructured thermoelectric materials.
 
-### Applications
-#### The Enhancement to Thermoelectric Performance That Could Be Obtained by Designing the Electron Scattering to Optimally Harness the Mechanism of Electron Energy Filtering
+Give it a material, a carrier density and a list of scattering mechanisms. It solves the Boltzmann transport equation in
+the relaxation-time approximation and returns the conductivity, Seebeck coefficient, power factor, electronic thermal
+conductivity, Lorenz number and mobility. You can use it to
 
-ThermoElectric shows that using electron energy filtering can completely free engineers from the established paradigm 
-that the optimal carrier concentration is constrained and that only semiconductors can make good thermoelectrics. 
-The model demonstrates that if one applies perfect energy filtering then one can obtain greatly enhanced power factor 
-by doping the material to push the Fermi energy even deep into the conduction band. In fact, it is possible to make 
-TE with optimal performance that are metallic!
+- interpret your own measurements, with a [notebook made to be adapted](ElectronTransport.ipynb),
+- find the best doping and the most that energy filtering could add,
+- study how pores, inclusions, grain boundaries and alloying change transport,
+- add a scattering mechanism of your own in a few lines.
 
-<p align="center">
-<img src="Figs/TOC_1.png" alt="drawing" width="400px">
-</p>
+Silicon and silicon-germanium are ready to use, and any material with a nonparabolic or tabulated band can be added.
 
-<p align="center">
-<img src="Figs/TOC_2.png" alt="drawing" width="400px">
-</p>
+**Contents:** [Applications](#applications) · [Install](#install) · [Quick start](#quick-start) · [Your own project](#your-own-project) ·
+[Models](#models) · [Theory](#theory) · [Validation](#how-well-does-it-work) · [2021 model](#reproduce-the-2021-silicon-model) ·
+[Data](#data-included) · [Citing](#citing)
 
-#### Design the Nanoscale Morphology of a Thermoelectric to Obtain Favorable Electron Scattering
+## Applications
 
-ThermoElectric computes the rates of electron scattering from heterogeneities with a variety of different geometries 
-to find design strategies to this problem. I have found that the detrimental effect of pores can be largely mitigated 
-in the thermoelectric design by subtly tuning the doping concentration to higher carrier concentration compared to bulk 
-materials. As a design strategy, for the largest enhancement in Seebeck one needs to get in pores of any shape, if one 
-can make them as small as possible.
+Thermoelectric materials turn heat directly into electricity. Their performance at a temperature $T$ is measured by the
+figure of merit $ZT=\sigma S^2T/\kappa$, with the electrical conductivity $\sigma$, the Seebeck coefficient $S$ and the
+thermal conductivity $\kappa$. The three depend on each other: more carriers raise $\sigma$ but lower $S$, so the power
+factor $\sigma S^2$ is largest in a narrow window of doping. ThermoElectric was written to find ways around this tradeoff
+by designing how electrons scatter. The figures in this section come from the papers and use the models given there.
 
-<p align="center">
-<img src="Figs/TOC_3.png" alt="drawing" width="400px"> 
-</p>
+### Electron energy filtering
 
-### Linear Boltzmann Transport 
+If slow electrons are held back and fast ones pass, the Seebeck coefficient rises. With perfect filtering, the best doping
+is no longer confined to the usual window: the power factor keeps growing as the Fermi level moves deep into the conduction
+band, so even a metal-like material could perform well. Hosseini et al. ([arXiv:2110.13375](https://arxiv.org/abs/2110.13375))
+studied this for silicon with SiC nanoinclusions, in experiment and model.
 
-Thermoelectrics (TEs) are a class of materials that convert heat directly into electricity. 
-The performance of TE materials at a given temperature, 𝑇, is quantified by a dimensionless figure of 
-merit ZT=(σS<sup>2</sup>)/κ T, where κ, σ and S are the material’s thermal conductivity, electrical 
-conductivity and Seebeck coefficient, respectively. The power factor (σS<sup>2</sup>) in ZT depends on 
-a combination of strongly interdependent electrical transport properties, that have a countervailing 
-dependence of the charge carrier concentration. The tradeoff of these parameters is well understood, 
-and it has become an accepted truth that optimal TE performance can only be obtained in semiconductors 
-that are highly doped to a narrow window of optimized charge carrier concentration. If made sufficiently 
-efficient and inexpensive, these materials could be used to recapturing low-grade waste heat from industrial 
-process as useful electrical energy. The potential energy savings are vast. Recent studies have suggested 
-that recuperating only 10% of heat lost into electricity can improve fuel energy efficiency by 20% while 
-other studies has reported that more than 68% of U.S. energy consumption escaped as waste heat. 
+<p align="center"><img src="archive/2021/Figs/TOC_2.png" alt="Silicon with SiC inclusions: micrograph, band diagram, and power factor with and without filtering" width="640"></p>
 
-#### Electron Transport Coeff. in Bulk TEs
+### The shape and size of pores
 
-The electrical conductivity and thermopower of a population of independent charge carriers can be derived 
-from the Boltzmann transport equation by integrating the contribution from all carrier states. In an isotropic 
-system where the states can be enumerated by their energy, and using the single relaxation time approximation 
-for the collision operator, these can be written as integrals over the carrier energy, E, so that σ, S, 
-and κ<sub>e</sub> are given by
+Pores lower the thermal conductivity, but also the power factor. Hosseini, Romano and Greaney
+([ACS Appl. Energy Mater. 2021](https://doi.org/10.1021/acsaem.0c02640)) compared pores of several shapes in silicon and
+showed how a higher carrier concentration can win back part of the loss.
 
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20%5Csigma%20%3D%20%5Cdfrac%7B-1%7D%7B3%7De%5E2%5Cint%5Cchi%28E%2CT%29%5Ctau%28E%2CT%29dE%3D%5Cdfrac%7B-1%7D%7B3%7De%5E2%5CDelta_0" alt="drawing" width="300px">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20S%20%3D%20%5Cdfrac%7B-1%7D%7BeT%7D%5Cdfrac%7B%5Cint%5Cgamma%28E%2CT%29%5Ctau%28E%2CT%29dE%7D%7B%5Cint%5Cchi%28E%2CT%29%5Ctau%28E%2CT%29dE%7D%3D%5Cdfrac%7B-1%7D%7BeT%7D%28%5CDelta_1-E_f%29" alt="drawing" width="300px">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20%5Cbegin%7Balign*%7D%20%5Ckappa_e%20%26%3D%20%5Cdfrac%7B-1%7D%7B3T%7De%5E2%20%5Cleft%28%5Cint%5Czeta%28E%2CT%29%20%5Ctau%28E%2CT%29%20dE%20-%5Cdfrac%7B%28%5Cint%5Cgamma%28E%2CT%29%20%5Ctau%28E%2CT%29%20dE%29%5E2%7D%7B%5Cint%5Cchi%28E%2CT%29%5Ctau%28E%2CT%29%20dE%7D%5Cright%29%5C%5C%20%26%3D%20%5Cdfrac%7B-1%7D%7B3T%7D%5CDelta_0%28%5CDelta_2-%5CDelta_1%5E2%29%20%5Cend%7Balign*%7D" alt="drawing" width="400px">
-</p>
+<p align="center"><img src="archive/2021/Figs/TOC_1.png" alt="Power factor of porous silicon against carrier concentration for several pore shapes" width="520"></p>
 
-Here the function χ(E,T)= ν(E)<sup>2</sup>∂f(E<sub>f</sub>,E,T)/∂E D(E), lumps together the material's 
-density of carrier states, D(E), and group velocity, ν(E), with the energy derivative of the Fermi-Dirac 
-occupancy, f(E,c,T), where <sub>f</sub> is the Fermi level. The functions γ(E,T)=(E-E<sub>f</sub>)χ(E,T) 
-and ζ(E,T)=(E-E<sub>f</sub>)<sup>2</sup> χ(E,T). These equations also express the relationship between the 
-transport properties and Δ<sub>n</sub>, the moments of the distribution of conductivity over carriers with 
-different energy, defined as
+### Alloys with pores and grain boundaries
 
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20%5CDelta_n%20%3D%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%20%5Cint%20%5Cchi%5Ctau%20dE%20%26%20n%3D0%5C%5C%20%5Cfrac%7B1%7D%7B%5CDelta_0%7D%5Cint%20E%5En%20%5Cchi%20%5Ctau%20dE%20%26%20n%5Cneq%200%20%5Cend%7Bmatrix%7D%5Cright." alt="drawing"  width="200px">
-</p>
+In Si₀.₈Ge₀.₂, alloying, grain boundaries and pores act together. The same authors
+([Nanomaterials 2021](https://doi.org/10.3390/nano11102591)) studied how they combine and where the best doping then lies.
 
-The Seebeck coefficient obtains its largest magnitude by maximizing the asymmetry of product Dτν<sup>2</sup> 
-about the Fermi level to move its center of current, Δ<sub>1</sub>, away from the Fermi level.
+<p align="center"><img src="archive/2021/Figs/TOC_3.png" alt="Figure of merit of silicon-germanium with pores and grain boundaries against carrier concentration" width="520"></p>
 
-#### Fermi Level
+## Install
 
-The Fermi level depends strongly on the carrier concentration, which varies non-monotonically 
-with temperature as the solubility of the dopant changes. For a given carrier concentration, a 
-self-consistent approach is developed to compute E<sub>f</sub> by setting the conduction band 
-edge as the reference frame and computing E<sub>f</sub> that gives the same carrier population 
-in DFT computed band and the given carrier population. This circumvents the problem that DFT 
-underestimates the band gap. In this method Joyce and Dixon approximation of E<sub>f</sub> for 
-degenerate semiconductors [(E<sub>f</sub>-E<sub>c</sub>)/k<sub>B</sub> ≅ln⁡[(n/N<sub>c</sub>)+1/(√8)]n/N<sub>c</sub> -(3/16-√3/9) (n/N<sub>c</sub>)<sup>2</sup>]
-is used as the initial guess. The E<sub>f</sub> iterates to meet the relation between charge density and density of 
-state, n=∫<sub>E<sub>c</sub></sub>D(E)f(E)dE.
-
-<p align="center">
-<img src="Figs/Fig_1.png" alt="drawing" width="400px"> 
-</p>
-
-The experimental measurements are noisy and so for the transport model, the carrier concentration 
-was  represented  with the continuous smoothing function fit through the experimental data. This panel 
-shows the Bayesian interpolation fitted to the temperature dependence of the experimentally measured 
-carrier concentration.  
- 
-<p align="center">
-<img src="Figs/Fig_2.png" alt="drawing" width="400px"> 
-</p>
-
-In this pane, the Fermi level is plotted for different carrier concentrations using self-consistent method 
-described above.
-
-
-#### Electron Lifetime
-
-Semiconductor TEs are generally doped to beyond their saturation level. In these materials, strongly 
-screened Coulombic force induced by ionized impurities is the main source of scattering. The transition 
-rate between initial and final energy states has SR(E<sub>i</sub>,E<sub>f</sub>)=(2πN<sub>i</sub> e<sup>4</sup> L<sub>D</sub><sup>4</sup>)/((4πϵϵ<sub>o</sub> )<sup>2</sup>ℏΩ)δ(E<sub>f</sub>-E<sub>i</sub>). 
-In this case, the electron lifetime is defined as 
-
-<p align="center">
-<img src="https://latex.codecogs.com/gif.latex?%5Cdpi%7B300%7D%20%5Ctiny%20%5Ctau_i%28E%29%3D%5Cfrac%7B%5Cpi%20N_i%20%5Cleft%28%5Cfrac%7Be%5E2%20L_D%5E2%7D%7B4%5Cpi%20%5Cepsilon%20%5Cepsilon_o%7D%5Cright%29%5E2%20%7D%7B%5Chbar%7DD%28E%29" alt="drawing" width="220px"> 
-</p>
-
-For the strongly screened Coulombic potential L<sub>D</sub> is small so that 1/(L<sub>D</sub><sup>4</sup>) is dominant. 
-In doped semiconductors the Debye length has generalized form of
-
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20L_D%3D%5Cfrac%7Be%5E2%20N_c%7D%7B4%20%5Cpi%20%5Cepsilon%20%5Cepsilon_o%20k_B%20T%7D%20%5Cleft%20%5BF_%7B-%5Cfrac%7B1%7D%7B2%7D%7D%28%5Ceta%29&plus;%5Cfrac%7B15%20%5Calpha%20k_B%20T%7D%7B4%7D%20F_%7B%5Cfrac%7B1%7D%7B2%7D%7D%28%5Ceta%29%5Cright%5D" alt="drawing"  width="300px"> 
-</p>
-
-where N<sub>c</sub>=2((m<sub>c</sub> k<sub>B</sub>T)/(2πℏ)<sup>2</sup>)<sup>(3/2)</sup>. While the electron lifetime 
-in equation serves reasonably well for many semiconductors, one should note two shortcomings of the Born approximation 
-failures for slow moving electrons in Coulomb potential and deficiency of simply computing scattering from a single 
-impurity and then multiplying it by number of impurities in capturing interference effects occur as electron wave 
-propagate through random distribution of impurities in deriving this equation. We model the conduction band effective 
-mass variation with temperature using m<sub>c</sub>(T)=m<sub>o</sub>(1+5αk<sub>B</sub>T). This model 
-assumes linear dependency on temperature and does not count for degeneracy in high carrier population. 
-
-<p align="center">
-<img src="Figs/Fig_3.png" alt="drawing" width="400px"> 
-</p>
-
-This panel shows the Debye length for two different carrier concentrations. The solid lines show the model 
-prediction using degenerate form while the dash lines are for the cases in which degeneracy is neglected. 
-To evaluate the Half-order Fermi-Dirac integral, fermi.m by N.Mohankumar & A.Natarajan is suggested. 
-The running script is as simple as
-
-```
-%% Matlab running script to compute half order Fermi integral
-
- Ef = dlmread("Ef"); % Fermi level from running thermoelectric.py
- for i = 1:size(Ef,2)
- f1(1,i) = fermi(0.5,Ef_inc(1,i)); The (1/2)-order Fermi-Dirac integral
- f2(1,i) = fermi(-0.5,Ef_inc(1,i)); The (-1/2)-order Fermi-Dirac integral
- end
- dlmwrite('f_inc',[f1;f2]); % Generate the output
-```
-An alternative way is to use the Fermi-Dirac Integrals python package (FDINT) — compatible with python2, using following command
- 
-```
- pip install fdint
+```bash
+pip install "ThermoElectric[notebook] @ git+https://github.com/ariahosseini/ThermoElectric.git"
 ```
 
-The second important scattering mechanism specially at high temperature in non-polar semiconductors like Si is 
-the acoustic phonon deformation potential. For electron phonon interaction, Ravich defined the lifetime as
+It needs Python 3.10 or later, NumPy 2 and SciPy. Leave out `[notebook]` if you do not want Jupyter and Matplotlib.
 
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20%5Ctau_p%28E%29%3D%5Cfrac%7B%5Crho%20%5Cnu%5E2%20%5Chbar%7D%7B%5Cpi%20D_A%5E2%20k_B%20T%20D%28E%29%7D%20%5Cleft%20%28%20%5Cleft%5B1-%5Cfrac%7B%5Calpha%20E%7D%7B1&plus;2%5Calpha%20E%7D%20%5Cleft%281-%5Cfrac%7BD_v%7D%7BD_A%7D%20%5Cright%29%5Cright%5D%5E2-%5Cfrac%7B8%7D%7B3%7D%20%5Cfrac%7B%5Calpha%20E%281&plus;%20%5Calpha%20E%29%7D%7B%281&plus;2%20%5Calpha%20E%29%5E2%7D%5Cfrac%7BD_v%7D%7BD_A%7D%20%5Cright%29%5E%7B-1%7D" alt="drawing" width="450px"> 
-</p>
+## Quick start
 
-This equation accounts for both absorption and emission of phonons. Note that the electron lifetime is strongly 
-dominated by ion scattering and has weak dependency on phonon scattering. 
-The other scattering terms of electron-electron and electron inter-valley scattering has negligible importance 
-in determining the electron lifetime and are excluded in calculations without loss of accuracy.
+```python
+import numpy as np
+import ThermoElectric as te
 
-The rate of electron scattering due to the disordered arrangement in alloys dielectrics model as
+model = te.TransportModel(te.silicon(), [te.AcousticPhonons(), te.IntervalleyPhonons(), te.IonizedImpurities()])
+result = model.solve(temperature=np.arange(300, 1201, 100), density=1e26)      # 1e20 per cubic centimetre
 
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20%5Ctau_a%28E%29%3D%5Cfrac%7B8%5Csqrt%7B2%7D%20%5Cpi%5E2%20%5Chbar%5E4%7D%7B0.75%20%5Cmathrm%7Bx%7D%281-%5Cmathrm%7Bx%7D%293a%5E3%20%5Cpi%5E3%20U_A%5E2%20m%5E%7B*%5E%7B%5Cfrac%7B3%7D%7B2%7D%7D%7D%20%5Csqrt%7BE%7D%7D" alt="drawing" width="300px"> 
-</p>
-where x is the atomic fraction of alloy, a is the lattice parameter and the term U<sub>A</sub> is the alloy 
-scattering potential.
+result.conductivity, result.seebeck, result.power_factor                       # S/m, V/K, W/(m K^2)
+result.save("silicon.csv")
 
-<p align="center">
-<img src="Figs/Fig_4.png" alt="drawing" width="450px"/> 
-</p>
+# add 5 % spherical inclusions of 4 nm radius with a 0.3 eV barrier
+composite = model.with_(te.SphericalInclusions(radius=4e-9, volume_fraction=0.05, barrier=0.3))
+composite.solve(600, 1e26).seebeck
+```
 
-This panel shows the magnitude of electrical conductivity and Seebeck coefficient in phosphorus-doped bulk Si. 
-The solid blue line shows the model prediction for electrical conductivity, and the red line shows the prediction 
-for the Seebeck coefficient. The experimentally measured σ and S are marked with open circles.
+Everything is in SI units, except energies, which are in eV from the band edge. So 10²⁰ cm⁻³ is `1e26`.
 
+## Your own project
 
-#### Electron Transport Coeff. in Nano-structured TEs
+Start from [`ElectronTransport.ipynb`](ElectronTransport.ipynb), or
+[open it in Colab](https://colab.research.google.com/github/ariahosseini/ThermoElectric/blob/master/ElectronTransport.ipynb)
+without installing anything. Change three marked cells and run it:
 
-In the nano-structured of interest in this study, there are two additional electron scattering processes that arise 
-as a result of the morphology: electron scattering at grain boundaries, and scattering from pores. 
-The rate of electron momentum relaxation due to elastic scattering from a uniform dispersion of pores 
-can be modeled as
+1. **The material.** Pick a preset or describe your own:
 
-<p align="center">
-<img src="https://latex.codecogs.com/gif.latex?%5Cdpi%7B300%7D%20%5Ctiny%20%5Ctau_%7Bnp%7D%28s%29%5E%7B-1%7D%20%3D%20%5Cfrac%7BN%7D%7B8%5Cpi%5E3%7D%20%5Cint%20SR_%7Bkk%27%7D%20%281-%5Ccos%28%5Ctheta_%7Bkk%27%7D%29%29%5Cdelta%5Cleft%28E-E%27%5Cright%29dk%27" alt="drawing" width="400px"> 
-</p>
+   ```python
+   material = te.Material(
+       name="my material",
+       band=te.EllipsoidalBand(longitudinal_mass=0.98, transverse_mass=0.19, valleys=6, alpha=0.5),   # m_e, 1/eV
+       dielectric_constant=11.7,
+       mass_density=2329.0,                       # kg/m^3
+       sound_velocity=9.0e3,                      # m/s
+       acoustic_deformation_potential=9.0,        # eV
+   )
+   ```
 
-Here N is the number density of pores, and the term SR<sub>kk'</sub> is the rate of transition of an electron 
-from an initial state with wave vector k and energy E to a state k' with energy E' due to a single pore. 
-For a time-invariant potential, the transition rate SR is given by Fermi’s golden rule as
+2. **The measurements.** Load a table with temperature, conductivity, Seebeck coefficient and Hall density:
 
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20SR_%7Bkk%27%7D%3D%5Cfrac%7B2%5Cpi%7D%7B%5Chbar%7D%5Cleft%7CM_%7Bkk%27%7D%5Cright%7C%5E2%5Cdelta%28E-E%27%29" alt="drawing" width="250px"> 
-</p>
+   ```python
+   data = te.datasets.si_sic(sic_percent=5, sweep="cooling")       # or te.io.read_measurements("my_data.csv", ...)
+   ```
 
-where the matrix element operator M describes the strength which the pore couples the initial and final states and the number of ways the transition can occur.  For Bloch waves, M is given by the integral of the overlap of the initial and final state with the pore potential U(r) so that
+3. **The scattering mechanisms.** Choose from the table below, or write one:
 
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20M_%7Bkk%27%7D%3D%20%5Cint%20e%5E%7Bi%28k%27-k%29.r%7D%20U%28r%29dr" alt="drawing" width="230px"> 
-</p>
+   ```python
+   def neutral_impurities(state):                                  # any rate in 1/s at the energies state.energy
+       return 1e12 * np.ones_like(state.energy)
 
-For energy conservative (elastic) scattering between eigenstates with the same energy equation scattering can be 
-recast as a surface integral over the iso-energetic k-space contour that satisfies E(k')=E(k).
+   my_model = te.TransportModel(material, [te.AcousticPhonons(), te.IonizedImpurities(),
+                                           te.CustomRate(neutral_impurities, "neutral impurities")])
+   my_model.solve(data["temperature"][::10], data["density"][::10]).seebeck
+   ```
 
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20%5Ctau_%7Bnp%7D%5E%7B-1%7D%28s%29%20%3D%20%5Cfrac%7BN%7D%7B%282%5Cpi%29%5E2%5Chbar%7D%5Coint_%7B%5CGamma%7D%5Cfrac%7B%5Cleft%7CM_%7Bkk%27%7D%5Cright%7C%5E2%7D%7B%5Cnabla%20E%28k%27%29%7D%281-%5Ccos%5Ctheta%29dS%28k%27%29" alt="drawing" width="300px"> 
-</p>
+The notebook then predicts, fits, finds the best doping, tests nanostructures and estimates the uncertainty. It ends with a
+checklist to go through before you publish.
 
-where dS is the incremental area of the iso-energetic k-space surface. In most indirect bandgap semiconductors such 
-as Si, the contours of iso-energy states near to conduction band valley have ellipsoidal shape in momentum space that 
-can be approximated as
+## Models
 
-<p align="center">
-<img src="https://latex.codecogs.com/gif.latex?%5Cdpi%7B300%7D%20%5Ctiny%20E%28k%29%3D%5Chbar%5E2%20%5B%28%5Cfrac%7B%28k_l-k_%7Bol%7D%20%29%5E2%7D%7B2m_l%5E*%7D%20&plus;%5Cfrac%7B%28k_t-k_%7Bot%7D%20%29%5E2%7D%7Bm_t%5E*%7D%5D" alt="drawing" width="300px"> 
-</p>
+| Ingredient | Class | Method |
+|---|---|---|
+| Band | `EllipsoidalBand`, `TabulatedBand` | nonparabolic (Kane) valleys, or a first-principles table |
+| Acoustic phonons | `AcousticPhonons` | deformation potential, optional Ravich correction |
+| Intervalley phonons | `IntervalleyPhonons` | absorption and emission, six branches for silicon |
+| Ionized impurities | `IonizedImpurities` | screening by all valleys (RPA) and exact phase shifts; Born and Thomas–Fermi as options |
+| Alloy disorder | `AlloyDisorder` | Harrison–Hauser |
+| Spheres and cylinders | `SphericalInclusions`, `CylindricalInclusions` | exact partial waves, any barrier or well |
+| Pores of other shapes | `ConvexPores` | geometric limit from the volume-to-surface ratio |
+| Weak inclusions | `BornInclusions` | form factors of spheres, boxes, cylinders and prisms, with a validity warning |
+| Grain boundaries | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
+| Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
+| Energy filtering | `ideal_filtering`, `best_threshold`, `PhenomenologicalFilter` | upper bound, or a constant extra rate |
+| Fitting | `fit_conductivity` | fits the conductivity only, so the Seebeck coefficient stays a prediction |
+| Your own | `CustomRate` | any function that returns a rate |
 
-The pore potential, U(r), is assumed to be
+The [theory section](#theory) gives the equations and sources.
 
-<p align="center">
-<img src="https://latex.codecogs.com/gif.latex?%5Cdpi%7B300%7D%20%5Ctiny%20U%28r%29%20%3D%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%20U_o%20%26%20%5Ctext%7Bfor%20r%20inside%20the%20pore%7D%20%5C%5C%200%26%20%5Ctext%7Botherwise%7D%20%5Cend%7Bmatrix%7D%5Cright." alt="drawing" width="250px"> 
-</p>
+## Theory
 
-where U<sub>o</sub> is the electron affinity. For an infinitely long cylindrical pores with radius r<sub>o</sub>, 
-and aligned with axis parallel to z, this gives the scattering matrix element operator
+<!-- theory-start -->
 
-<p align="center">
-<img src="https://latex.codecogs.com/svg.image?\tiny&space;M_{kk'}%3D2\pi&space;r_o&space;U_o&space;l_z&space;\left(&space;\frac{J_1&space;(r_o&space;q_r)}{q_r}&space;\right)\delta_k(q_z)" alt="drawing" width="300px"> 
-</p>
+Energies $E$ are measured from the band edge. $N_1(E)$ is the density of states of one valley and one spin, because most
+scattering keeps both. The figures in this section are drawn by
+[`examples/readme_figures.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/readme_figures.py) with the
+default model.
 
-or for the spherical pores or particles, we have
+### Transport coefficients
 
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20M_%7Bkk%27%7D%3D%5Cfrac%7B4%5Cpi%20U_o%7D%7Bq%5E2%7D%5Cleft%28%20%5Cfrac%7B1%7D%7Bq%7D%5Csin%28r_oq%29-r_o%5Ccos%28r_oq%29%5Cright%29" alt="drawing" width="300px"> 
-</p>
+The conductivity and Seebeck coefficient of independent carriers follow from the Boltzmann transport equation by adding the
+contributions of all carrier states. In the relaxation-time approximation, they are integrals over the energy:
 
-We remark that for nano-particles, the band alignment should be used instead of electron affinity. 
-A similar use of Fermi's Golden rule can be used to model the rate of electron scattering by grain boundaries. 
-Minnich et al. have suggested that grain boundaries provide a scattering potential of magnitude U<sub>GB</sub> that 
-decays away from the grain boundary over distance z<sub>o</sub>. From this, they derived the scattering operator matrix 
-element for a small disc of grain boundary with radius r<sub>o</sub> as
+$$
+\sigma = \frac{e^2}{3}\int \chi\thinspace \tau\thinspace dE, \qquad
+S = \mp\frac{1}{eT}\thinspace \frac{\int \gamma\thinspace \tau\thinspace dE}{\int \chi\thinspace \tau\thinspace dE}, \qquad
+\kappa_e = \frac{1}{3T}\left(\int \zeta\thinspace \tau\thinspace dE - \frac{\left(\int \gamma\thinspace \tau\thinspace dE\right)^2}{\int \chi\thinspace \tau\thinspace dE}\right)
+$$
 
-<p align="center">
-<img src="https://latex.codecogs.com/png.latex?%5Cdpi%7B300%7D%20%5Ctiny%20M_%7Bkk%27%7D%3D4%5Cpi%20U_g%20%5Cleft%5B%20%5Cfrac%7Bz_o%7D%7B1&plus;%28q_zz_o%29%5E2%7D%20%5Cright%5Dr_o%5E2%5Cleft%5B%20%5Cfrac%7BJ_1%28q_rr_o%29%7D%7Bq_rr_o%7D%20%5Cright%5D" alt="drawing" width="300px"> 
-</p>
+The upper sign is for electrons. The function $\chi$ combines the density of states $D(E)$ of all valleys and spins, the
+velocity $v(E)$ and the derivative of the Fermi–Dirac function $f$. The other two contain the distance to the Fermi level
+$E_f$:
 
-The electron lifetime in Si<sub>0.8</sub>Ge<sub>0.2</sub> due to different scattering terms are shown in the panel below.
+$$
+\chi = v^2 D\left(-\frac{\partial f}{\partial E}\right), \qquad \gamma = (E-E_f)\thinspace \chi, \qquad \zeta = (E-E_f)^2\thinspace \chi
+$$
 
-<p align="center">
-<img src="Figs/Fig_5.png" align="center" alt="drawing" width="400px"/> 
-</p>
+The moments $\Delta_n$ describe how the conductivity is spread over energy:
 
-The terms D(E), and ν(E) for Si were derived from the conduction band of Si computed with density functional 
-theory (DFT) using the Vienna Ab initio Simulation Package (VASP) using generalized gradient approximation 
-(GGA) with the Perdew-Burke-Erzerhof exchange correlation functional (PBE). Projector augmented wave (PAW) 
-pseudopotentials is used represent the ion cores. The Kohm-Sham wave functions constructed using a planewave 
-basis set with 700 eV energy cutoff. The Brillouin zone was sampled using 12×12×12 Monkhorst-Pack k-point grid.
-The forces on the atoms minimized to better than 10<sup>-6</sup> eV/Å to relax the Si primitive cell. 
-The electronic band structure used to compute D(E) on a 45×45×45 k-point grid. The group velocity was obtained 
-from the conduction band curvature, ν=1/ℏ|∇<sub>κ</sub> E| along the〈100〉directions on the Γ to X Brillouin 
-zone path.
+$$
+\Delta_n = \frac{\int E^n\thinspace \chi\thinspace \tau\thinspace dE}{\int \chi\thinspace \tau\thinspace dE}, \qquad
+S = \mp\frac{\Delta_1-E_f}{eT}, \qquad
+\kappa_e = \frac{\sigma}{e^2T}\left(\Delta_2-\Delta_1^2\right)
+$$
 
-<p align="center">
-<img src="Figs/Fig_6.png" alt="drawing" width="400px"/>
-</p>
+So the Seebeck coefficient is large when the center of the current, $\Delta_1$, lies far from the Fermi level. That takes an
+asymmetry of $D\thinspace v^2\thinspace \tau$ about $E_f$. The lifetime $\tau(E)$ is where nanostructure comes in. Rates of different
+mechanisms add at each energy: $1/\tau=\sum_i 1/\tau_i$.
 
-This panel shows the variation of the highest Seebeck (thermopower) and PF modeled in this study with carrier 
-concentrations for pores with different shapes at 500 K and 1300 K. The bulk properties are shown in solid 
-black lines. 
+### Band structure
 
+`EllipsoidalBand` describes equivalent ellipsoidal valleys, with a nonparabolicity $\alpha$:
 
-<p align="center">
-<img src="Figs/Fig_7.png" alt="drawing" width="700px"/> 
-</p>
+$$
+E(1+\alpha E) = \frac{\hbar^2k_l^2}{2m_l}+\frac{\hbar^2k_t^2}{2m_t}
+$$
 
+Two averages of the longitudinal mass $m_l$ and the transverse mass $m_t$ matter:
 
-#### Ideal Filtering
+$$
+m_d = \left(m_l\thinspace m_t^2\right)^{1/3}, \qquad \frac{3}{m_c} = \frac{1}{m_l}+\frac{2}{m_t}
+$$
 
-For ideal or perfect filtering, a high rate of additional scattering would be applied to all the electrons with 
-energy lower than a certain threshold, Uo, to reduce their drift velocity to zero. The calculated change 
-in the room temperature PF of n-doped silicon that would be provided by with ideal filtering is plotted in 
-Figure 1 as a function of filtering threshold, U , and carrier concentration. The key result of this 
-calculation is that if one can control the filtering threshold, the best power performance is to be found at 
-high carrier.
+The first gives the density of states per valley. The second gives $v^2$ averaged over all directions and valleys, and so the
+conductivity. For silicon they are 0.33 and 0.26 $m_e$.
 
-<p align="center">
-<img src="Figs/Fig_8.png" alt="drawing" width="400px"/> 
-</p>
+`TabulatedBand` takes the density of states and the root-mean-square velocity from a first-principles calculation. The velocity
+must be averaged over the whole energy surface; a slope along one line of the Brillouin zone gives the velocity in that
+direction only.
 
-#### Lorenz Number
- 
-When advocating for increased carrier concentration in TEs, it is important to determine whether this will 
-cause a significant increase to the denominator of ZT. Hence, we finish our examination of the effect of 
-pores on the room-temperature electrical transport coefficients by briefly discussing the electronic thermal 
-conductivity (κ<sub>e</sub>). The κe is related to σ by Wiedemann Franz law as κ<sub>e</sub> = LTσ. 
-Here, L is the Lorenz number that conventionally varies from 
-2×(kB/e)<sup>2</sup> ≈ 1.48 × 10<sup>-8</sup>(V<sup>2</sup>/K<sup>2</sup>) up to 
-π<sup>2</sup>/3 × (kB/e)<sup>2</sup> ≈ 2.44 × 10<sup>-8</sup>(V<sup>2</sup>/K<sup>2</sup>) for the low carrier 
-concentration and degenerate (free electron) limit, respectively. Lorenz number is related to the moments of 
-the charge carriers, Δ<sub>n</sub>, through L = 1/(eT)<sup>2</sup>(Δ<sub>2</sub> −Δ<sub>1</sub><sup>2</sup>). 
-In bulk Si, the Lorenz number varies monotonically from
-1.53 × 10<sup>-8</sup> (V<sup>2</sup>/<sup>2</sup>2) at 10<sup>19</sup> 1/cm<sup>3</sup> to 
-2.39 × 10<sup>-8</sup> (V/K<sup>2</sup>) at 10<sup>21</sup>2 1/cm<sup>3</sup>. The figure below shows the 
-variation of Lorenz number The objective of adding porosity is to lower the lattice thermal conductivity, 
-and prior studies have shown that the lattice thermal conductivity in nano-porous Si with the geometries 
-modeled here can be as low as ∼30 W/mK at room temperature. At bulk room temperature, Si with the carrier 
-concentration tuned to optimize ZT, the electronic thermal conductivity is ∼0.3 W/mK still 2 orders of 
-magnitude lower than the lattice conductivity.
+![Band structure and density of states of silicon](docs/images/readme_bands.png)
 
-<p align="center">
-<img src="Figs/Fig_9.png" alt="drawing" width="400px"> 
-</p>
+The silicon calculation that comes with the package was made with VASP: PBE functional, projector augmented waves, 700 eV
+plane-wave cutoff, a 12×12×12 k-point grid for the ground state and 45×45×45 for the density of states.
 
-</div>
+### Fermi level
 
-### Copyright
+The carrier density $n$ is an input, usually from the Hall effect. The Fermi level is the energy that gives this density in the
+band:
 
-Copyright (c) 2022, S. Aria Hosseini
+$$
+n = \int_0^\infty D(E)\thinspace f(E)\thinspace dE
+$$
 
+Energies are counted from the conduction-band edge, so the underestimated band gap of density-functional theory does not enter.
+Dopants can precipitate and dissolve again as a sample is heated, so $n$ may change with temperature in a way that no simple
+formula gives. Use the measured value at each temperature. `te.io.smooth` smooths noisy data.
 
-### Acknowledgements
- 
-Project based on the 
-[Computational Molecular Science Python Cookiecutter](https://github.com/molssi/cookiecutter-cms) version 1.6.
+![Measured carrier density and calculated Fermi level of silicon with SiC](docs/images/readme_fermi_level.png)
+
+*Phosphorus-doped silicon with SiC inclusions; densities from [arXiv:2110.13375](https://arxiv.org/abs/2110.13375).*
+
+```python
+te.fermi_level(te.silicon().band, density=1e26, temperature=500)        # eV
+```
+
+### Screening
+
+Mobile carriers screen the charge of the dopants over the length $L$:
+
+$$
+\frac{1}{L^2} = \frac{e^2}{\varepsilon_r\varepsilon_0}\int D(E)\left(-\frac{\partial f}{\partial E}\right)dE
+$$
+
+$D(E)$ includes all valleys, since all of them screen. At low doping, this becomes the Debye length
+$L^2=\varepsilon_r\varepsilon_0k_BT/(e^2n)$. At high doping, only electrons near the Fermi level can respond, and the Debye
+formula gives a length that is too short.
+
+![Screening length against carrier density, compared with the Debye formula](docs/images/readme_screening.png)
+
+### Ionized impurities
+
+In doped semiconductors, ionized dopants are often the main source of scattering. A dopant of charge $Ze$ has the screened
+potential
+
+$$
+V(q) = \frac{Ze^2}{\varepsilon_r\varepsilon_0}\thinspace \frac{1}{q^2+G(q)/L^2}
+$$
+
+$G(q)$ says how well the carriers screen at the wave vector $q$. It comes from the Lindhard function at finite temperature (the
+random-phase approximation, RPA); $G=1$ is Thomas–Fermi screening. `IonizedImpurities` then solves the radial Schrödinger
+equation for the phase shifts $\delta_l$ and gets the rate from $N_i$ dopants per volume:
+
+$$
+\sigma_{tr} = \frac{4\pi}{k^2}\sum_{l=0}^{\infty}(l+1)\sin^2(\delta_l-\delta_{l+1}), \qquad \frac{1}{\tau_i} = N_i\thinspace v\thinspace \sigma_{tr}
+$$
+
+This follows Sanborn, Allen & Mahan, Phys. Rev. B 46, 15123 (1992). It does not rely on the Born approximation, which is
+inaccurate for slow electrons. `method="born"` uses that approximation, and `friedel_sum` checks that the potential is
+consistent: the phase shifts should account for about one screening electron per dopant.
+
+Closed forms serve as limits and quick estimates. For strong screening ($kL\ll1$, `strongly_screened_rate`) and for any
+Thomas–Fermi screening length in the Born approximation (Brooks–Herring, `brooks_herring_rate`), with $\gamma=4k^2L^2$:
+
+$$
+\frac{1}{\tau_i} = \frac{2\pi}{\hbar}N_i\left(\frac{Ze^2L^2}{\varepsilon_r\varepsilon_0}\right)^2N_1(E), \qquad
+\frac{1}{\tau_i} = \frac{2\pi}{\hbar}N_i\left(\frac{Ze^2L^2}{\varepsilon_r\varepsilon_0}\right)^2N_1(E)\enspace 
+\frac{2}{\gamma^2}\left[\ln(1+\gamma)-\frac{\gamma}{1+\gamma}\right]
+$$
+
+`conwell_weisskopf_rate` is the limit without screening (Lundstrom, *Fundamentals of Carrier Transport*). All forms are in SI
+units.
+
+### Phonons
+
+**Acoustic phonons** scatter electrons inside a valley. With the deformation potential $D_A$, density $\rho$ and sound velocity
+$u$:
+
+$$
+\frac{1}{\tau_p} = \frac{2\pi}{\hbar}\thinspace \frac{D_A^2\thinspace k_BT}{\rho u^2}\thinspace N_1(E)
+$$
+
+In a nonparabolic band, Ravich's correction multiplies this rate if you give the second deformation potential $D_v$:
+
+$$
+\left[1-\frac{\alpha E}{1+2\alpha E}\left(1-\frac{D_v}{D_A}\right)\right]^2-\frac{8}{3}\thinspace \frac{\alpha E(1+\alpha E)}{(1+2\alpha E)^2}\thinspace \frac{D_v}{D_A}
+$$
+
+**Intervalley phonons** of energy $\hbar\omega$ move electrons into $Z$ other valleys. With the coupling $D_tK$ and the phonon
+number $n_q$:
+
+$$
+\frac{1}{\tau_{iv}} = \frac{\pi(D_tK)^2Z}{\rho\thinspace \omega}\left[n_q\thinspace N_1(E+\hbar\omega)\thinspace \frac{1-f(E+\hbar\omega)}{1-f(E)}
++(n_q+1)\thinspace N_1(E-\hbar\omega)\thinspace \frac{1-f(E-\hbar\omega)}{1-f(E)}\right]
+$$
+
+They matter in silicon from room temperature up. The constants are those of Jacoboni & Reggiani, Rev. Mod. Phys. 55, 645
+(1983).
+
+### Alloy disorder
+
+The random arrangement of atoms in an alloy with atomic fraction $x$ and cubic lattice constant $a$ scatters electrons at the
+rate (Harrison & Hauser, Phys. Rev. B 13, 5347 (1976))
+
+$$
+\frac{1}{\tau_a} = \frac{3\pi^3}{8\hbar}\thinspace x(1-x)\thinspace U_A^2\thinspace \frac{a^3}{4}\thinspace N_1(E)
+$$
+
+The alloy potential $U_A$ is usually fitted. Papers use different prefactors, so a value belongs to the expression it was fitted
+with.
+
+### Pores and inclusions
+
+A pore or inclusion acts as a region with a different potential:
+
+$$
+U(\mathbf r) = U_0 \enspace \text{ inside}, \qquad U(\mathbf r) = 0 \enspace \text{ outside}
+$$
+
+For a pore, $U_0$ is the electron affinity. For a second phase, it is the band offset, negative for a well.
+
+**Any barrier height.** `SphericalInclusions` and `CylindricalInclusions` match the wave function at the surface and sum all
+partial waves. This is exact for one inclusion. The rate is $N\thinspace v\thinspace \sigma_{tr}$ for $N$ inclusions per volume, so the volume
+fraction should stay small.
+
+**Weak barriers.** Fermi's golden rule gives the rate from the matrix element of the potential:
+
+$$
+\frac{1}{\tau_{np}} = \frac{2\pi}{\hbar}\thinspace N\int\frac{d^3k'}{(2\pi)^3}\thinspace |M_{\mathbf{kk}'}|^2(1-\cos\theta)\thinspace \delta(E-E'), \qquad
+M_{\mathbf{kk}'} = \int e^{i(\mathbf k-\mathbf k')\cdot\mathbf r}\thinspace U(\mathbf r)\thinspace d^3r
+$$
+
+With $\mathbf q=\mathbf k-\mathbf k'$, the matrix elements of a sphere of radius $r_0$ and a cylinder of radius $r_0$ and
+height $h$ are
+
+$$
+M_\text{sphere} = \frac{4\pi U_0}{q^3}\left[\sin(qr_0)-qr_0\cos(qr_0)\right], \qquad
+M_\text{cylinder} = 2\pi r_0U_0h\enspace \frac{J_1(q_rr_0)}{q_r}\enspace \frac{\sin(q_zh/2)}{q_zh/2}
+$$
+
+`BornInclusions` uses these and the ones of boxes and triangular prisms, averaged over orientation. For fast electrons, they hold
+while $U_0$ is well below $\hbar v$ divided by the size. For higher barriers the class warns you and names the alternatives.
+
+**High barriers and pores much larger than the wavelength.** The rate then depends only on the ratio of volume to surface, for
+any convex shape (`ConvexPores`):
+
+$$
+\tau_{np} = \frac{4\thinspace l_c}{\phi\thinspace v}, \qquad l_c = \frac{\text{volume}}{\text{surface}}
+$$
+
+**Volume.** Pores also take away conducting volume. If they are farther apart than the mean free path, they multiply $\sigma$,
+$\kappa_e$ and the lattice thermal conductivity by the same factor (`effective_medium`):
+
+| Porosity φ | Factor |
+|---|---|
+| spherical pores | 2(1 − φ)/(2 + φ) |
+| parallel cylinders, current across them | (1 − φ)/(1 + φ) |
+| parallel pores of any shape, current along them | 1 − φ |
+
+![Power factor of porous silicon against doping and pore radius](docs/images/readme_pores.png)
+
+*Silicon at 500 K with a pore barrier of 4.05 eV. Scattering and the lost volume are both included.*
+
+Pores of a few nanometres at 5 % porosity lower the highest power factor by 15 to 20 %, and the best doping moves up by about
+10 % (left). The radius matters as much as the porosity (right). Large pores cost little more than the volume they take. Small ones
+scatter more, because the same volume then has more surface: at 5 % porosity, the loss grows from 8 % at 30 nm to 30 % at 1 nm.
+
+**Which inclusions raise the Seebeck coefficient?** The map covers a range of radii and band offsets at one doping and
+temperature:
+
+![Change of the Seebeck coefficient and power factor against radius and band offset](docs/images/readme_inclusion_map.png)
+
+*Silicon with 5 % spheres at 600 K. Only scattering is included. Blue is a gain, red a loss.*
+
+Small wells raise the Seebeck coefficient most, here by up to 11 %, because they scatter slow electrons more than fast ones. The gain
+in power factor is small (1.4 % at a radius of 1.2 nm and an offset of −0.17 eV), since the conductivity falls too. High barriers act
+like hard walls and change mainly the conductivity. The best combination depends on the material, doping and temperature, so draw this
+map for your own case with `inclusion_map` in `examples/readme_figures.py`. Treat radii near 1 nm as a guide only: such an inclusion
+has few atoms, and its potential has no sharp edge.
+
+### Grain boundaries
+
+`GrainBoundaries` limits the mean free path to the grain size, $1/\tau_g=v/L_g$. With a reflection probability it uses the
+weak-scattering limit of Mayadas & Shatzkes, Phys. Rev. B 1, 1382 (1970).
+
+`BoundaryPotential` follows Minnich et al., Phys. Rev. B 80, 155327 (2009). The boundary is made of discs of radius $r_0$ with a
+potential $U_g$ that decays over the distance $z_0$:
+
+$$
+M = 4\pi U_g\thinspace \frac{z_0}{1+(q_zz_0)^2}\enspace r_0^2\enspace \frac{J_1(q_rr_0)}{q_rr_0}
+$$
+
+`trap_barrier` estimates the height of the barrier from the density of trapped charge.
+
+### All lifetimes together
+
+![Electron lifetimes in silicon-germanium and the share of each mechanism](docs/images/readme_lifetimes.png)
+
+The right panel shows which mechanism is worth changing. In this alloy, ionized impurities cause about three quarters of the
+scattering of slow electrons (0.02 eV), and alloy disorder about half of that of fast ones (0.3 eV). For your own model:
+
+```python
+model = te.bulk_silicon_model()
+state = model.state(temperature=500, density=1e26)
+rates = model.rates(state)                                              # one array in 1/s per mechanism
+lifetime = model.lifetime(state)                                        # s, on state.energy
+```
+
+### Fitting a sample
+
+A real sample contains scattering that no list of ideal mechanisms covers. Fit one parameter to the conductivity, and use the
+Seebeck coefficient as a test:
+
+![Conductivity and Seebeck coefficient of doped silicon, measured and modelled](docs/images/readme_sample.png)
+
+*Phosphorus-doped silicon without SiC, with the conductivity on a logarithmic scale. Measurements from
+[arXiv:2110.13375](https://arxiv.org/abs/2110.13375). The fitted parameter multiplies the impurity rate.*
+
+### Ideal filtering
+
+In ideal filtering, no electron below a threshold $U_0$ contributes to transport:
+
+$$
+\tau_\text{ideal}(E) = 0 \enspace \text{ for } E<U_0, \qquad \tau_\text{ideal}(E) = \tau(E) \enspace \text{ for } E\ge U_0
+$$
+
+No real structure does this perfectly, so the result is an upper bound for a given doping and temperature. The best threshold
+lies halfway between the Fermi level and the mean energy of the current that passes, $U_0=(E_f+\Delta_1)/2$ (arXiv:2110.13375).
+
+![Power factor with ideal filtering against doping and threshold](docs/images/readme_filtering.png)
+
+Without filtering, the power factor of this silicon model at 300 K falls from 2.8 to 0.8 mW m⁻¹ K⁻² between 10²⁰ and 10²¹ cm⁻³.
+With the best threshold, the bound rises from 4.6 to 9.5. A material that filters well should therefore be doped more heavily.
+
+```python
+threshold, power_factor = te.best_threshold(model, temperature=300, density=1e27)       # eV, W/(m K^2)
+```
+
+`PhenomenologicalFilter` replaces the perfect cutoff by a constant extra lifetime below the threshold.
+
+### Lorenz number and electronic thermal conductivity
+
+Higher doping also raises the heat carried by electrons, $\kappa_e=L\sigma T$. The Lorenz number follows from the moments:
+
+$$
+L = \frac{\Delta_2-\Delta_1^2}{(eT)^2}
+$$
+
+It is $2(k_B/e)^2=1.49\times10^{-8}$ V² K⁻² for light doping and acoustic phonons, and $(\pi^2/3)(k_B/e)^2=2.44\times10^{-8}$
+V² K⁻² in a metal. Other mechanisms can move it outside this range.
+
+![Lorenz number of silicon against carrier density](docs/images/readme_lorenz.png)
+
+At 300 K, the model gives 1.82 × 10⁻⁸ V² K⁻² at 10¹⁹ cm⁻³ and 2.28 × 10⁻⁸ at 10²¹. The electronic thermal conductivity is 0.9 W m⁻¹ K⁻¹
+at 10²⁰ cm⁻³, small against the lattice part of bulk silicon. In a nanostructure with a low lattice thermal conductivity, or at
+higher doping, it counts. The package does not calculate the lattice part; enter it in `result.zt(...)`.
+
+<!-- theory-end -->
+
+## How well does it work?
+
+![Silicon mobility and Seebeck coefficient against measurements](docs/images/validation_silicon.png)
+
+| Test | Result |
+|---|---|
+| Silicon mobility at 300 K, nothing fitted | within 5 % up to 10¹⁶ cm⁻³; too high above, by up to 1.8 times near 10¹⁸ and 2.4 times at 10²¹ |
+| P-doped nanocrystalline silicon, 320–1200 K, nothing fitted | Seebeck coefficient within 11 %; conductivity 2.2 to 2.6 times too high, as the model describes a crystal without grain boundaries or other defects |
+| The same with one parameter fitted to the conductivity | rms error 11 % for the conductivity (fitted) and 15 % for the Seebeck coefficient (predicted) |
+| Si₀.₇Ge₀.₃ at three doping levels, one alloy potential fitted | rms error 10 % for 15 conductivities; Seebeck coefficients predicted within 8 % |
+| Limiting cases with a known answer | agree; checked by the test suite |
+
+[Validation](docs/validation.md) has more figures and details, and [Limits](docs/limits.md) says when not to trust the model.
+
+## Reproduce the 2021 silicon model
+
+The parameterisation of [arXiv:2110.13375](https://arxiv.org/abs/2110.13375) is kept as an option. It follows the
+model curves of that paper at 500 K within about 1 %:
+
+```python
+from ThermoElectric import published
+published.silicon_model().solve(500, 1e26)
+```
+
+[`examples/reproduce_2021_silicon.py`](examples/reproduce_2021_silicon.py) draws the curves with and without SiC. The
+original scripts, data and figures are in [`archive/2021`](archive/2021). The functions of
+version 1 have new names and use SI units; the [changelog](CHANGELOG.md) lists the replacements.
+
+## Data included
+
+Silicon with 0, 1 and 5 % SiC (conductivity, Seebeck coefficient and Hall density from 320 to 1220 K), Si₀.₇Ge₀.₃ at three
+doping levels, and a first-principles band structure of silicon. Load them with `te.datasets`; the sources are in
+[data/README](ThermoElectric/data/README.md).
+
+## Citing
+
+If this package helps your research, please cite the repository (GitHub's "Cite this repository" button) and the papers it
+grew from:
+
+1. S. A. Hosseini, G. Romano, P. A. Greaney, *Mitigating the Effect of Nanoscale Porosity on Thermoelectric Power Factor of
+   Si*, ACS Appl. Energy Mater. **4**, 1915–1923 (2021). [doi:10.1021/acsaem.0c02640](https://doi.org/10.1021/acsaem.0c02640)
+2. S. A. Hosseini, G. Romano, P. A. Greaney, *Enhanced Thermoelectric Performance of Polycrystalline Si₀.₈Ge₀.₂ Alloys through
+   the Addition of Nanoscale Porosity*, Nanomaterials **11**, 2591 (2021). [doi:10.3390/nano11102591](https://doi.org/10.3390/nano11102591)
+3. S. A. Hosseini, D. Coleman, S. Bux, P. A. Greaney, L. Mangolini, *Enhanced Thermoelectric ZT in the Tails of the Fermi
+   Distribution via Electron Filtering by Nanoinclusions*, [arXiv:2110.13375](https://arxiv.org/abs/2110.13375) (2021).
+
+Please also cite the source of each scattering model and data set you use; the [theory section](#theory) and
+[data/README](ThermoElectric/data/README.md) list them.
+
+## Contributing
+
+Questions, bug reports, new materials and new mechanisms are welcome: see [CONTRIBUTING](CONTRIBUTING.md). MIT license.

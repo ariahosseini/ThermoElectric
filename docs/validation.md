@@ -67,6 +67,42 @@ The rates along and across the valleys of silicon were checked in five ways:
 | Hard walls, long waves: $4\pi C^2$, with the electrostatic capacitance $C$ of a spheroid | 0.3 % |
 | Hard walls, short waves: reflection from the surface of a spheroid | 1 to 2 % across and 8 to 9 % along the valley at a radius of 60 nm |
 
+### Bands around an inclusion
+
+| Check | Agreement |
+|---|---|
+| Small offset: solution of the linear Poisson equation (hyperbolic sine inside, screened potential outside) | 0.1 % of the offset |
+| Large doped inclusion: its own Fermi level | 0.1 meV |
+| Charge inside, at the contact and outside | adds up to zero |
+| SiC in silicon: a separate program with parabolic bands | 1 meV |
+| Scattering by a weak calculated profile: Born approximation with its Fourier transform | 2 % |
+| Scattering by aligned SiC (three cases): integral equation on a cubic grid, a separate program | 0.4 to 1.5 % |
+
+## Silicon with SiC
+
+![Conductivity and Seebeck coefficient of silicon with 5 % SiC, measured and calculated](images/readme_sic_filtering.png)
+
+The samples with 5 % SiC of arXiv:2110.13375 are compared with the two limits explained in the
+[theory section](theory.md#sic-in-silicon-from-the-barrier-to-the-current). The silicon around the particles is taken from the sample *without*
+SiC, with one of the two fits above. Nothing is fitted to the samples with SiC. The table gives rms differences for the conductivity
+and the Seebeck coefficient.
+
+| Silicon around the particles | Step at the contact | Heating: σ, S | Cooling: σ, S |
+|---|---|---|---|
+| mean free path 2.5 nm | no barrier | 35 %, 26 % | 31 %, 19 % |
+| | −0.45 eV (measured offset) | 3 %, 6 % | 6 %, 3 % |
+| | −0.2 eV | 8 %, 14 % | 7 %, 9 % |
+| | 0 | 23 %, 28 % | 22 %, 24 % |
+| impurity rate × 3.4 | no barrier | 39 %, 11 % | 37 %, 5 % |
+| | −0.45 eV (measured offset) | 14 %, 16 % | 19 %, 15 % |
+| | −0.2 eV | 9 %, 23 % | 13 %, 21 % |
+| | 0 | 13 %, 36 % | 11 %, 34 % |
+
+Rows with a step assume that every electron has to cross the barrier. Separate particles give nearly the same numbers as no barrier. A low barrier
+across the paths of the electrons explains the lower conductivity in all cases. How much of the higher Seebeck coefficient it explains depends on
+the model of the silicon around the particles, so read the close agreement in the second row as support for the mechanism, not as proof.
+Microscopy that shows where the particles sit would be a direct test.
+
 ## Limiting cases in the test suite
 
 | Quantity | Compared with |
@@ -78,6 +114,7 @@ The rates along and across the valleys of silicon were checked in five ways:
 | Phase shifts | independent integration of the radial equation |
 | Impurity mobility | Sanborn, Allen & Mahan (1992), Fig. 2, within 16 % |
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
+| Bands around an inclusion, and scattering by them | the checks above |
 | Ellipsoidal valleys | the checks above; equal masses give back the spherical result |
 | Form factors | numerical integration over the shape |
 | Undoped mobility at 300 K | about 1400 cm²/Vs, measured |

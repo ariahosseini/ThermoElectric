@@ -1,4 +1,5 @@
 """Scattering mechanisms. Each has ``rate(state)`` and can be passed to a ``TransportModel``."""
+from .aligned import AlignedInclusions
 from .alloy import AlloyDisorder
 from .base import ConstantLifetime, CustomRate, Mechanism
 from .boundaries import BoundaryPotential, GrainBoundaries, trap_barrier
@@ -13,7 +14,7 @@ from .inclusions import (
 )
 from .phonons import AcousticPhonons, IntervalleyPhonons
 
-__all__ = ["AcousticPhonons", "AlloyDisorder", "BornInclusions", "BoundaryPotential", "ConstantLifetime", "ConvexPores",
-           "CustomRate", "CylindricalInclusions", "GrainBoundaries", "IntervalleyPhonons", "IonizedImpurities",
+__all__ = ["AcousticPhonons", "AlignedInclusions", "AlloyDisorder", "BornInclusions", "BoundaryPotential", "ConstantLifetime",
+           "ConvexPores", "CustomRate", "CylindricalInclusions", "GrainBoundaries", "IntervalleyPhonons", "IonizedImpurities",
            "Mechanism", "SphericalInclusions", "born_validity", "brooks_herring_rate", "conwell_weisskopf_rate",
            "form_factor", "strongly_screened_rate", "trap_barrier"]

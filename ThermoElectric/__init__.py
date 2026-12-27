@@ -10,22 +10,23 @@ from .carriers import (
     screening_length,
     total_density,
 )
+from .electrostatics import AlignedBands, align_sphere
 from .fermi import fermi_dirac, fermi_integral, fermi_window
 from .filtering import PhenomenologicalFilter, best_threshold, ideal_filtering
 from .fitting import FitResult, fit_conductivity
-from .materials import IntervalleyPhonon, Material, silicon, silicon_germanium
+from .materials import IntervalleyPhonon, Material, silicon, silicon_carbide, silicon_germanium
 from .scattering import *  # noqa: F401,F403
 from .scattering import __all__ as _scattering
 from .transport import TransportModel, TransportResult, bulk_silicon_model, coefficients, combine_bands
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
-__all__ = ["Band", "CarrierState", "EllipsoidalBand", "FitResult", "IntervalleyPhonon", "Material",
-           "PhenomenologicalFilter", "TabulatedBand", "TransportModel", "TransportResult", "best_threshold",
+__all__ = ["AlignedBands", "Band", "CarrierState", "EllipsoidalBand", "FitResult", "IntervalleyPhonon", "Material",
+           "PhenomenologicalFilter", "TabulatedBand", "TransportModel", "TransportResult", "align_sphere", "best_threshold",
            "bulk_silicon_model", "carrier_density", "carrier_state", "coefficients", "combine_bands", "constants",
            "datasets", "debye_length", "effective_medium", "fermi_dirac", "fermi_integral", "fermi_level",
            "fermi_window", "fit_conductivity", "ideal_filtering", "io", "published", "screening_length", "silicon",
-           "silicon_germanium", "total_density", *_scattering]
+           "silicon_carbide", "silicon_germanium", "total_density", *_scattering]
 
 _RENAMED = {     # names of version 1 and their replacements
     "analytical_dos": "EllipsoidalBand(...).dos", "analytical_group_velocity": "EllipsoidalBand(...).velocity",

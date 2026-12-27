@@ -13,6 +13,9 @@ GOLD, PINK = "#f2a600", "#ee7fac"
 SAMPLES = (((0, "heating"), "no SiC", BLUE), ((1, "heating"), "1 % SiC", ORANGE), ((5, "heating"), "5 % SiC, heating", AQUA),
            ((5, "cooling"), "5 % SiC, cooling", GOLD))
 CM3 = "Carrier density (cm$^{-3}$)"
+SIC = {"radius": 4e-9, "inclusion": te.silicon_carbide(), "offset": -0.45}         # 8 nm particles of undoped 3C-SiC
+SAMPLE = {"temperature": 500, "density": 2.8e26}
+OFFSETS = ((-0.45, "SiC 0.45 eV below Si", BLUE), (0.0, "no step", ORANGE), (0.2, "SiC 0.2 eV above Si", AQUA))
 
 
 def save(fig, name):
@@ -152,9 +155,77 @@ def pores():
     save(fig, "pores")
 
 
-def ellipsoid(radius=4e-9, barrier=0.3, energy=0.1):
+def aligned_bands():
+    """Band edge in and around a SiC particle, and the height of the barrier for particles of any size."""
+    si, sic, nm = te.silicon(), SIC["inclusion"], 1e9
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.8, 4.2))
+    for offset, label, color in OFFSETS[:2]:
+        z = te.align_sphere(SIC["radius"], offset, si, sic, **SAMPLE)
+        r = np.concatenate([z.r[z.inside], [z.radius, z.radius], z.r[~z.inside]]) * nm
+        e = np.concatenate([z.band_edge[z.inside], [z.rim + offset, z.rim], z.band_edge[~z.inside]])
+        a.plot(np.append(-r[::-1], r), np.append(e[::-1], e), color=color, label=f"{label} at the contact")
+        print(f"offset {offset} eV: Fermi level {z.fermi_level:.3f}, center {z.center:.3f}, rim {z.rim:.3f} eV, "
+              f"{z.carriers_inside:.0f} electrons inside")
+    a.axhline(z.fermi_level, color=INK, ls=":", lw=1.4)
+    a.text(-7.8, z.fermi_level + 0.012, "Fermi level", fontsize=9)
+    a.axvspan(-z.radius * nm, z.radius * nm, color="#777777", alpha=0.1, lw=0)
+    a.text(0, -0.27, "SiC", ha="center")
+    a.set(xlabel="Distance from the center (nm)", ylabel="Conduction-band edge (eV)", xlim=(-8, 8), ylim=(-0.3, 0.42),
+          title="8 nm particle, 2.8×10$^{20}$ cm$^{-3}$")
+    a.legend(fontsize=9, loc="upper center")
+    radius = np.geomspace(1.5e-9, 50e-9, 30)
+    for n, label, color in ((1e26, "1×10$^{20}$ cm$^{-3}$", "#8fc1f5"), (2.8e26, "2.8×10$^{20}$ cm$^{-3}$", BLUE),
+                            (1e27, "1×10$^{21}$ cm$^{-3}$", "#0b4a94")):
+        center = [te.align_sphere(x, SIC["offset"], si, sic, SAMPLE["temperature"], n).center for x in radius]
+        b.semilogx(2 * radius * nm, center, color=color, label=label)
+        level = te.fermi_level(si.band, n, SAMPLE["temperature"])
+        b.axhline(level, color=color, ls=":", lw=1.4)
+        print(f"{n:.1e}: center at 4, 8, 20, 40, 100 nm width", np.interp([2, 4, 10, 20, 50], radius * nm, center).round(3),
+              "Fermi level", round(level, 3))
+    b.plot([], [], color="#777777", ls=":", lw=1.4, label="Fermi level")
+    b.axhline(0, color=INK, lw=0.8)
+    b.set_xticks([4, 10, 20, 40, 100], ["4", "10", "20", "40", "100"])
+    b.minorticks_off()
+    b.set(xlabel="Width of the particle (nm)", ylabel="SiC band edge at the center (eV)", title="Height of the barrier")
+    b.legend(fontsize=9)
+    fig.suptitle("Undoped SiC in n-type silicon at 500 K, measured from the band edge of silicon")
+    save(fig, "aligned_bands")
+
+
+def sic_filtering():
+    """Silicon with 5 % SiC: measured, and the two limits of the calculated barrier."""
+    si, path = te.silicon(), 2.5e-9                       # the path is fitted to the sample without SiC, see docs/validation.md
+    matrix = te.bulk_silicon_model().with_(te.GrainBoundaries(path))
+    d, volume = te.datasets.si_sic(5), te.effective_medium.spheres(0.05)
+    t = np.linspace(330, 1190, 19)
+    n = np.interp(t, d["temperature"], d["density"])
+    plain = matrix.solve(t, n).scaled(volume)
+    apart = matrix.with_(te.AlignedInclusions(volume_fraction=0.05, **SIC)).solve(t, n).scaled(volume)
+    barrier = np.array([te.align_sphere(SIC["radius"], SIC["offset"], si, SIC["inclusion"], x, y).center for x, y in zip(t, n)])
+    crossed = [te.ideal_filtering(matrix, x, y, np.array([u])) for x, y, u in zip(t, n, barrier)]
+    sigma, seebeck = (np.array([float(x[k][0]) for x in crossed]) for k in ("conductivity", "seebeck"))
+    sigma = sigma * volume
+    fig, axes = plt.subplots(1, 2, figsize=(10.8, 4.2))
+    for ax, key, scale, filtered, label in ((axes[0], "conductivity", 1e-5, sigma, "Conductivity (10$^5$ S/m)"),
+                                            (axes[1], "seebeck", 1e6, seebeck, "Seebeck coefficient (µV/K)")):
+        ax.plot(d["temperature"], d[key] * scale, "o", ms=5, mfc="white", mec=INK, markevery=8, label="measured, 5 % SiC")
+        ax.plot(t, getattr(plain, key) * scale, color="#777777", ls="--", label="model without a barrier")
+        ax.plot(t, getattr(apart, key) * scale, color=BLUE, label="separate particles")
+        ax.plot(t, filtered * scale, color=ORANGE, label="every electron has to cross the barrier")
+        ax.set(xlabel="Temperature (K)", ylabel=label)
+        measured = np.interp(t, d["temperature"], d[key])
+        for name, y in (("without", getattr(plain, key)), ("separate", getattr(apart, key)), ("crossed", filtered)):
+            print(f"{key}, {name}: rms {np.sqrt(np.mean((y / measured - 1) ** 2)):.3f}, "
+                  f"ratio {(y / measured).min():.2f} to {(y / measured).max():.2f}")
+    axes[0].set_ylim(0, None)
+    axes[0].legend(fontsize=9, loc="lower left")
+    fig.suptitle(f"Silicon with 5 % SiC: calculated barrier {barrier.min():.2f} to {barrier.max():.2f} eV, not fitted")
+    save(fig, "sic_filtering")
+
+
+def ellipsoid(energy=0.1):
     """Scattering between states on an ellipsoidal valley of silicon."""
-    band = te.silicon().band
+    band, radius = te.silicon().band, SIC["radius"]
     k = float(band.wavevector(energy)) / 1e9
     along, across = scaled_axes(band)
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(13.5, 4.2), width_ratios=(1.25, 1, 1.35))
@@ -175,16 +246,16 @@ def ellipsoid(radius=4e-9, barrier=0.3, energy=0.1):
     b.plot(nm * np.cos(angle), nm * np.sin(angle), color="#777777", ls="--", lw=1.2)
     b.set(xlabel="Along the valley (nm)", ylabel="Across the valley (nm)", aspect="equal", ylim=(-6.2, 6.2),
           title="Inclusion after scaling")
-    s = te.carrier_state(te.silicon(), 300, 1e26)
-    pore = te.SphericalInclusions(radius, 0.05, barrier)
-    lines = [(y, *style) for y, style in zip(pore.axis_rates(s), (("along the valley", AQUA, "-"),
-                                                                 ("across the valley", ORANGE, "-")))]
-    lines += [(pore.rate(s), "average", BLUE, "-"),
-              (te.SphericalInclusions(radius, 0.05, barrier, valley="sphere").rate(s), "spherical valley", "#777777", "--")]
+    s = te.carrier_state(te.silicon(), **SAMPLE)
+    particles = te.AlignedInclusions(volume_fraction=0.05, **SIC)
+    lines = [(y, *style) for y, style in zip(particles.axis_rates(s), (("along the valley", AQUA, "-"),
+                                                                      ("across the valley", ORANGE, "-")))]
+    lines += [(particles.rate(s), "average", BLUE, "-"),
+              (te.AlignedInclusions(volume_fraction=0.05, valley="sphere", **SIC).rate(s), "spherical valley", "#777777", "--")]
     for y, label, color, style in lines:
         c.plot(s.energy, y / 1e12, color=color, ls=style, label=label)
-    c.set(xlabel="Energy from the band edge (eV)", ylabel="Rate (10$^{12}$ s$^{-1}$)", xlim=(0, 0.5), ylim=(0, 7.4),
-          title=f"5 % spheres, {nm:g} nm radius, {barrier:g} eV barrier")
+    c.set(xlabel="Energy from the band edge (eV)", ylabel="Rate (10$^{12}$ s$^{-1}$)", xlim=(0, 0.5), ylim=(0, 3.4),
+          title="5 % SiC, 8 nm particles, aligned bands")
     c.legend(fontsize=9, ncols=2, loc="upper center")
     save(fig, "ellipsoid")
     shares = [np.interp([0.05, 0.1, 0.3], s.energy, y) for y, *_ in lines]
@@ -192,33 +263,46 @@ def ellipsoid(radius=4e-9, barrier=0.3, energy=0.1):
 
 
 def valley():
-    """Lifetime of electrons that meet barriers of different height, and the energy where it is shortest."""
+    """Lifetime of electrons that meet flat barriers and aligned SiC, and the energy where it is shortest."""
     s = te.carrier_state(te.silicon(), 1200, 1e26)
     energy = np.linspace(0.004, 0.6, 1500)
 
     def lifetime(radius, barrier):
         return 1e15 / np.interp(energy, s.energy, te.SphericalInclusions(radius, 0.05, barrier).rate(s))
 
-    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
-    for u, color, style in ((0.05, "#0b4a94", "-"), (0.1, BLUE, "-"), (0.2, "#8fc1f5", "-"), (1.0, "#777777", "--")):
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(13.8, 4.2))
+    for u, color, style in ((0.05, "#0b4a94", "-"), (0.1, BLUE, "-"), (0.2, "#8fc1f5", "-"), (1.1, "#777777", "--")):
         tau = lifetime(4e-9, u)
         a.semilogy(energy, tau, color=color, ls=style, label=f"{u:g} eV")
         i = np.argmin(tau)
         if i < len(tau) - 1:
             a.plot(energy[i], tau[i], "o", ms=7, color=color)
         print(f"barrier {u} eV: shortest at {energy[i]:.3f} eV, {tau[i]:.0f} fs; at 0.5 eV {np.interp(0.5, energy, tau):.0f} fs")
-    a.set(xlabel="Energy from the band edge (eV)", ylabel="Lifetime (fs)", xlim=(0, 0.5), title="Spheres of 4 nm radius")
-    a.set_yticks([100, 1000, 10000], ["100", "1000", "10000"])
     a.legend(title="barrier", fontsize=9, title_fontsize=9, loc="upper left", ncols=2)
+    doped = te.carrier_state(te.silicon(), **SAMPLE)
+    for offset, label, color in OFFSETS:
+        particles = te.AlignedInclusions(volume_fraction=0.05, **{**SIC, "offset": offset})
+        tau = 1e15 / np.interp(energy, doped.energy, particles.rate(doped))
+        b.semilogy(energy, tau, color=color, label=label)
+        i = 60 + np.argmin(tau[60:])
+        b.plot(energy[i], tau[i], "o", ms=7, color=color)
+        z = particles.bands(doped)
+        print(f"aligned, offset {offset} eV: center {z.center:.3f}, rim {z.rim:.3f}, "
+              f"shortest at {energy[i]:.3f} eV, {tau[i]:.0f} fs, "
+              f"longest below 0.2 eV {tau[energy < 0.2][30:].max():.0f} fs, at 0.5 eV {np.interp(0.5, energy, tau):.0f} fs")
+    b.legend(title="at the contact", fontsize=9, title_fontsize=9, loc="upper left")
+    for ax, title in ((a, "Flat barrier, 4 nm radius"), (b, "SiC with aligned bands, 4 nm radius")):
+        ax.set(xlabel="Energy from the band edge (eV)", ylabel="Lifetime (fs)", xlim=(0, 0.5), ylim=(90, 3e4), title=title)
+        ax.set_yticks([100, 1000, 10000], ["100", "1000", "10000"])
     barriers = np.linspace(0.02, 0.4, 20)
-    b.plot([0, 0.4], [0, 0.4], color="#777777", ls=":", label="energy = barrier")
+    c.plot([0, 0.4], [0, 0.4], color="#777777", ls=":", label="energy = barrier")
     for radius, color in ((2e-9, ORANGE), (4e-9, BLUE), (8e-9, AQUA)):
         low = [energy[np.argmin(lifetime(radius, u))] for u in barriers]
-        b.plot(barriers, low, color=color, label=f"{radius * 1e9:g} nm radius")
+        c.plot(barriers, low, color=color, label=f"{radius * 1e9:g} nm radius")
         print(radius, np.round(low, 3))
-    b.set(xlabel="Barrier (eV)", ylabel="Energy of the shortest lifetime (eV)", xlim=(0, 0.4), ylim=(0, 0.6),
+    c.set(xlabel="Flat barrier (eV)", ylabel="Energy of the shortest lifetime (eV)", xlim=(0, 0.4), ylim=(0, 0.6),
           title="Position of the valley")
-    b.legend(fontsize=9)
+    c.legend(fontsize=9)
     fig.suptitle("Silicon with 5 % spheres: scattering by the inclusions alone")
     save(fig, "valley")
 
@@ -228,13 +312,13 @@ def _solve(model, t, n):
 
 
 def inclusion_map(t=600, n=3e26, fraction=0.05):
-    """Change of the Seebeck coefficient and the power factor for any radius and band offset."""
+    """Change of the Seebeck coefficient and the power factor for any radius and band offset, with aligned bands."""
     model = te.bulk_silicon_model()
     reference = model.solve(t, n)
-    radius, offset = np.geomspace(1, 8, 24), np.linspace(-0.6, 0.6, 41)
-    models = [model.with_(te.SphericalInclusions(r * 1e-9, fraction, u)) for u in offset for r in radius]
+    radius, offset = np.geomspace(1, 8, 13), np.linspace(-0.6, 0.6, 17)
+    models = [model.with_(te.AlignedInclusions(r * 1e-9, fraction, SIC["inclusion"], u)) for u in offset for r in radius]
     with ProcessPoolExecutor() as pool:
-        results = list(pool.map(_solve, models, [t] * len(models), [n] * len(models), chunksize=8))
+        results = list(pool.map(_solve, models, [t] * len(models), [n] * len(models), chunksize=2))
     change = np.array([[x.seebeck / reference.seebeck - 1, x.power_factor / reference.power_factor - 1] for x in results])
     change = 100 * change.T.reshape(2, len(offset), len(radius))
     colors = LinearSegmentedColormap.from_list("change", ["#a32020", "#e8736f", "#efefef", "#6ba8ec", "#174f96"])
@@ -249,8 +333,8 @@ def inclusion_map(t=600, n=3e26, fraction=0.05):
         ax.minorticks_off()
         ax.grid(False)
         fig.colorbar(image, ax=ax, label="Change (%)")
-    axes[0].set_ylabel("Band offset (eV)\nwell  <  0  <  barrier")
-    fig.suptitle(f"Silicon with {fraction:.0%} spherical inclusions, {t} K, 3×10$^{{20}}$ cm$^{{-3}}$: effect of scattering")
+    axes[0].set_ylabel("Step at the contact, inclusion − silicon (eV)")
+    fig.suptitle(f"{fraction:.0%} spheres of undoped SiC, {t} K, 3×10$^{{20}}$ cm$^{{-3}}$: effect of scattering")
     save(fig, "inclusion_map")
     for name, z in zip(("Seebeck", "power factor"), change):
         for pick in (np.argmax, np.argmin):
@@ -294,5 +378,6 @@ def lorenz():
 
 
 if __name__ == "__main__":
-    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, ellipsoid, valley, inclusion_map, filtering, lorenz):
+    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, aligned_bands, ellipsoid, valley, sic_filtering,
+                 inclusion_map, filtering, lorenz):
         draw()

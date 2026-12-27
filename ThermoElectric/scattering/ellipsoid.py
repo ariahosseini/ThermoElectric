@@ -12,7 +12,7 @@ direction of k and k' and not only on the angle between them. The steps are
 4. Average over the valleys of a cubic crystal with the weight each axis has in the conductivity, 1/m_l and 2/m_t.
 
 Two ways to do step 2 are here: the Born approximation, for weak barriers and any shape, and the full solution of the
-wave equation for a sphere with any barrier or well.
+wave equation for a sphere, with a constant barrier or well or with a band edge that changes with the radius.
 """
 from functools import lru_cache
 
@@ -121,11 +121,13 @@ def _start(l, q2, radius):
     return out
 
 
-def _amplitudes(x, v, along, across, top, steps):
-    """Scattering matrices T, with S = 1 + 2iT, for every m; one per value of x = K r and v = 2 m U r^2 / hbar^2.
+def _amplitudes(x, strength, inner, path, top):
+    """Scattering matrices T, with S = 1 + 2iT, for every m; one per value of x = K r.
 
-    Partial waves are coupled only where the shell of radius rho cuts the spheroid. There the logarithmic derivative is
-    carried outwards (Johnson, J. Comput. Phys. 13, 445 (1973)), which stays stable under high barriers.
+    The potential is ``strength`` (one per x) times a shape that does not depend on x. ``inner`` is the shape at the center
+    and ``path(m, parity)`` lists the pieces of the way out: radii in even steps, and the shape on each shell as a
+    matrix between partial waves. Partial waves are coupled only where a shell is not uniform. The logarithmic derivative
+    is carried outwards (Johnson, J. Comput. Phys. 13, 445 (1973)), which stays stable under high barriers.
     """
     out = []
     for m in range(top + 1):
@@ -133,22 +135,26 @@ def _amplitudes(x, v, along, across, top, steps):
         for parity in range(min(2, top - m + 1)):
             l = np.arange(m + parity, top + 1, 2)
             one = np.eye(l.size)
-            rho, inside = _overlaps(m, parity, top, along, across, steps)
-            h = rho[1] - rho[0]
+            y = None
+            for rho, shape in path(m, parity):
+                if y is None:
+                    y = _start(l, x ** 2 - strength * inner, rho[0])[:, :, None] * one
+                h, steps = rho[1] - rho[0], len(rho) - 1
 
-            centrifugal = l * (l + 1) / rho[:, None] ** 2
-            free = -x[:, None, None] ** 2 * one
+                def term(i):
+                    return ((l * (l + 1) / rho[i] ** 2 - x[:, None, None] ** 2) * one                 # noqa: B023
+                            + strength[:, None, None] * shape[i])                                     # noqa: B023
 
-            z = h * _start(l, x ** 2 - v, rho[0])[:, :, None] * one
-            z += h ** 2 / 3 * (free + np.diag(centrifugal[0]) + v[:, None, None] * inside[0])
-            for i in range(1, steps + 1):
-                term = free + np.diag(centrifugal[i]) + v[:, None, None] * inside[i]
-                if i % 2:
-                    term = 4 * np.linalg.solve(one - h ** 2 / 6 * term, term)
-                elif i < steps:
-                    term = 2 * term
-                z = one - np.linalg.inv(one + z) + h ** 2 / 3 * term
-            y, r = z / h, rho[-1]
+                z = h * y + h ** 2 / 3 * term(0)
+                for i in range(1, steps + 1):
+                    now = term(i)
+                    if i % 2:
+                        now = 4 * np.linalg.solve(one - h ** 2 / 6 * now, now)
+                    elif i < steps:
+                        now = 2 * now
+                    z = one - np.linalg.inv(one + z) + h ** 2 / 3 * now
+                y = z / h
+            r = rho[-1]
             t = x[:, None] * r
             j, n, dj, dn = (f(l[None], t, d) for d in (False, True) for f in (spherical_jn, spherical_yn))
             f, df, g, dg = r * j, j + t * dj, r * n, n + t * dn
@@ -206,7 +212,103 @@ def spheroid_cross_sections(x, v, along, across, steps=40):
     x = np.atleast_1d(np.asarray(x, dtype=float))
     v = np.broadcast_to(np.asarray(v, dtype=float), x.shape)
     top = _partial_waves(x.max() * along)
-    t = _amplitudes(x, v, along, across, top, steps)
+    return _momentum_loss(x, _amplitudes(x, v, 1.0, lambda m, parity: [_overlaps(m, parity, top, along, across, steps)], top))
+
+
+def _shells(m, parity, top, rho, along, across, inner, outer):
+    """Matrices between partial waves of a potential that depends on r, on shells of radius ``rho`` after the scaling."""
+    u, w = leggauss(2 * top + 8)
+
+    def part(low, high, shape, r):                                                    # directions low < cos < high
+        c = low + (high - low) * (u + 1) / 2
+        p = _legendre(m, top, c)[parity::2]
+        s = r[:, None] * np.sqrt(c ** 2 / along ** 2 + (1 - c ** 2) / across ** 2)
+        return np.einsum("ij,nj,kj->nik", p * w * (high - low), shape(s), p)
+
+    if rho[-1] <= across * (1 + 1e-12):
+        return part(0.0, 1.0, inner, rho)
+    if rho[0] >= along * (1 - 1e-12):
+        return part(0.0, 1.0, outer, rho)
+    edge = np.sqrt(np.clip((1 / across ** 2 - 1 / rho ** 2) / (1 / across ** 2 - 1 / along ** 2), 0, 1))
+    return np.array([part(e, 1.0, inner, rho[i:i + 1])[0] + part(0.0, e, outer, rho[i:i + 1])[0] for i, e in enumerate(edge)])
+
+
+def _pieces(across, along, reach, step):
+    """Even grids for the inside, the shells that cut the surface, and the outside.
+
+    The part of a shell that lies outside grows like the square root of the distance to the first cut, so the steps are
+    finer there.
+    """
+    cut = across + (along - across) * np.array([0, 1 / 64, 1 / 16, 1 / 4, 1])
+    ends = [0.2 * across, *cut, reach * along]
+    finest = [step, step / 16, step / 8, step / 4, step / 2, step]
+    return [np.linspace(a, b, 2 * int(np.ceil((b - a) / h / 2)) + 1) for a, b, h in zip(ends[:-1], ends[1:], finest)
+            if b - a > 1e-6]
+
+
+def profile_cross_sections(x, strength, inner, outer, reach, along, across, step=0.06):
+    """Like :func:`spheroid_cross_sections` for a potential that changes with the distance from the center.
+
+    Parameters
+    ----------
+    x : array
+        Wave vector outside times the radius of the inclusion.
+    strength : array
+        2 m / hbar^2 times the radius squared, 1/eV; one per x.
+    inner, outer : callable
+        Potential in eV inside and outside, as functions of the distance divided by the radius.
+    reach : float
+        Distance, in radii, beyond which the potential is neglected.
+    along, across : float
+        Semi-axes of the scaled inclusion in units of the radius.
+    step : float
+        Largest step of the integration, in radii.
+    """
+    x, strength = np.atleast_1d(np.asarray(x, dtype=float)), np.atleast_1d(np.asarray(strength, dtype=float))
+    top = _partial_waves(x.max() * along * min(reach, 1.3))
+    grids = _pieces(across, along, reach, step)
+
+    def path(m, parity):
+        return [(rho, _shells(m, parity, top, rho, along, across, inner, outer)) for rho in grids]
+
+    return _momentum_loss(x, _amplitudes(x, strength, float(inner(0.0)), path, top))
+
+
+def radial_cross_section(x, strength, inner, outer, reach, step=0.01):
+    """Momentum-transfer cross-section of the same potential for a spherical valley, in units of the radius squared."""
+    x, strength = np.atleast_1d(np.asarray(x, dtype=float)), np.atleast_1d(np.asarray(strength, dtype=float))
+    l = np.arange(int(x.max() * reach + 14 + 5 * x.max() ** (1 / 3)))
+    y = None
+    for shape, (a, b) in ((inner, (0.05, 1.0)), (outer, (1.0, reach))):
+        steps = 2 * int(np.ceil((b - a) / step / 2))
+        r, h = np.linspace(a, b, steps + 1), (b - a) / steps
+        u = shape(r)
+        if y is None:
+            y = _start(l, x ** 2 - strength * float(shape(0.0)), a)
+        z = 0.0
+        for i in range(steps + 1):
+            now = l * (l + 1) / r[i] ** 2 + (strength * u[i] - x ** 2)[:, None]
+            if i == 0:
+                z = h * y + h ** 2 / 3 * now
+                continue
+            if i % 2:
+                now = 4 * now / (1 - h ** 2 / 6 * now)
+            elif i < steps:
+                now = 2 * now
+            z = z / (1 + z) + h ** 2 / 3 * now
+        y = z / h
+    t = x[:, None] * reach
+    j, n, dj, dn = (f(l[None], t, d) for d in (False, True) for f in (spherical_jn, spherical_yn))
+    g = y * reach
+    with np.errstate(over="ignore", invalid="ignore"):
+        shift = np.arctan2(j + t * dj - g * j, n + t * dn - g * n)
+    shift = np.where(np.isfinite(n) & np.isfinite(dn) & np.isfinite(shift), shift, 0.0)     # no wave reaches the inclusion
+    return 4 * np.pi / x ** 2 * np.sum((l[:-1] + 1) * np.sin(shift[:, :-1] - shift[:, 1:]) ** 2, axis=1)
+
+
+def _momentum_loss(x, t):
+    """Cross-sections for the loss of momentum along and across the axis, from the scattering matrices ``t``."""
+    top = len(t) - 1
     lost, kept = np.zeros((2, x.size)), np.zeros((2, x.size))
     for m in range(top + 1):
         both = 1 if m == 0 else 2                                                     # orders m and -m

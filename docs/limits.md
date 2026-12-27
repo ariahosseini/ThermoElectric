@@ -11,13 +11,16 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | Ellipsoidal valleys: impurities, cylinders | they scatter as in a spherical valley with the same number of states | compare with a measured mobility |
 | Ellipsoidal valleys: spheres, pores, weak inclusions | the rates along and across a valley are averaged into one; if inclusions were the only scatterers in silicon, this would make the conductivity up to 18 % too low, and far less with phonons and impurities present | read the two rates with `axis_rates` |
 | Spheres with a wave vector times radius above 14 | the ratio to a spherical valley is held constant | none needed for high barriers; for weak ones use `BornInclusions` |
+| `AlignedInclusions`: dip or rim much thinner than an electron wavelength (a few nm) | the density of electrons there is approximate, and with it the barrier | repeat the calculation with other offsets and radii |
+| `AlignedInclusions`: band edge more than about one gap above the Fermi level | holes would collect, which are not included | keep trapped charge and acceptors below that point |
+| `AlignedInclusions`: light doping | the bending reaches far beyond the particle and overlaps with that of its neighbours | use it for heavily doped material |
 | Hall density | the Hall factor shifts it by 10 to 20 % | repeat the calculation at both ends of the range |
 | High temperature, light doping | the other band conducts too | solve both bands and use `combine_bands` |
 | Mean free path near the wavelength (a few nm) | the Boltzmann equation stops being reliable | treat the result as an effective description |
 | Large volume fraction of inclusions | they no longer scatter independently | keep it to a few percent |
 | Pores closer than the mean free path | the effective-medium factor and the scattering overlap | check both limits |
 | High barriers in `BornInclusions` | the rate is far too large | use the exact classes; the warning tells you |
-| Strain, quantum confinement, tunnelling through thin barriers | not included | use another method |
+| Strain, quantum confinement, tunnelling through continuous layers | not included | use another method |
 | Lattice thermal conductivity | not calculated | measure it, or use a phonon code |
 
 **Fitted factors.** `IonizedImpurities(empirical_factor=...)` is a number for one sample over the range of its data. Report it

@@ -27,6 +27,13 @@
    :members:
 ```
 
+## Bands around an inclusion
+
+```{eval-rst}
+.. automodule:: ThermoElectric.electrostatics
+   :members:
+```
+
 ## Scattering
 
 ```{eval-rst}
@@ -43,6 +50,9 @@
    :members:
 
 .. automodule:: ThermoElectric.scattering.inclusions
+   :members:
+
+.. automodule:: ThermoElectric.scattering.aligned
    :members:
 
 .. automodule:: ThermoElectric.scattering.ellipsoid

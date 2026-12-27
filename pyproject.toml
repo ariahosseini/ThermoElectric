@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ThermoElectric"
 description = "Electron transport in bulk and nanostructured thermoelectric materials"
-readme = "README.md"
+readme = "docs/pypi.md"        # PyPI shows neither equations nor relative images
 authors = [{ name = "S. Aria Hosseini" }]
 license = "MIT"
 license-files = ["LICENSE"]
@@ -28,6 +28,7 @@ docs = ["sphinx>=7", "furo", "myst-parser>=3"]
 [project.urls]
 Documentation = "https://thermoelectric.readthedocs.io"
 Source = "https://github.com/ariahosseini/ThermoElectric"
+Changelog = "https://github.com/ariahosseini/ThermoElectric/blob/master/CHANGELOG.md"
 
 [tool.setuptools]
 include-package-data = false

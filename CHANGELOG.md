@@ -10,6 +10,7 @@
 - `silicon_carbide()`: cubic SiC as an inclusion.
 - README: band alignment of SiC in silicon, and what it does to the conductivity and the Seebeck coefficient. The figures of
   the filtering valley, the ellipsoidal valleys and the map of inclusions now show SiC with aligned bands.
+- Each GitHub release is published on PyPI.
 
 ### Removed
 

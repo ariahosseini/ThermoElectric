@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.2.0
+
+### Added
+
+- `align_sphere`: the bands in and around an inclusion after the Fermi levels line up, from Poisson's equation. It includes doping of
+  the inclusion and carriers trapped at the interface.
+- `AlignedInclusions`: scattering by that calculated profile, on ellipsoidal valleys and for any height.
+- `silicon_carbide()`: cubic SiC as an inclusion.
+- README: band alignment of SiC in silicon, and what it does to the conductivity and the Seebeck coefficient. The figures of
+  the filtering valley, the ellipsoidal valleys and the map of inclusions now show SiC with aligned bands.
+
+### Removed
+
+- The folder `archive/2021`. The package, its data and its figures no longer refer to it. The files stay in the history of the repository, at
+  commit `2d89932`.
+
 ## 2.1.0
 
 ### Added
@@ -35,7 +51,7 @@ A new core that keeps the scope of version 1 and is meant for reuse with other m
 
 ### Moved
 
-- The 2021 scripts, data, MATLAB files and figures are in `archive/2021`. The original package is at commit `49790e5`.
+- The 2021 scripts, data, MATLAB files and figures moved to a folder that 2.2.0 removed. The original package is at commit `49790e5`.
 
 ### From version 1 to version 2
 

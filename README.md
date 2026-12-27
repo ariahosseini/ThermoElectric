@@ -14,6 +14,7 @@ conductivity, Lorenz number and mobility. You can use it to
 - interpret your own measurements, with a [notebook made to be adapted](ElectronTransport.ipynb),
 - find the best doping and the most that energy filtering could add,
 - study how pores, inclusions, grain boundaries and alloying change transport,
+- calculate the barrier that an inclusion forms once the Fermi levels line up (Poisson's equation),
 - compute scattering by inclusions on ellipsoidal energy surfaces, as in silicon,
 - add a scattering mechanism of your own in a few lines.
 
@@ -38,7 +39,11 @@ is no longer confined to the usual window: the power factor keeps growing as the
 band, so even a metal-like material could perform well. Hosseini et al. ([arXiv:2110.13375](https://arxiv.org/abs/2110.13375))
 studied this for silicon with SiC nanoinclusions, in experiment and model.
 
-<p align="center"><img src="archive/2021/Figs/TOC_2.png" alt="Silicon with SiC inclusions: micrograph, band diagram, and power factor with and without filtering" width="640"></p>
+<p align="center"><img src="docs/images/paper_sic_filtering.png" alt="Silicon with SiC inclusions: micrograph, band diagram, and power factor with and without filtering" width="640"></p>
+
+The band diagram in the figure shows the idea: the Fermi levels of SiC and silicon line up, and the SiC becomes a barrier.
+ThermoElectric calculates this barrier; see [Band alignment](#band-alignment-of-an-inclusion) and
+[SiC in silicon](#sic-in-silicon-from-the-barrier-to-the-current).
 
 ### The shape and size of pores
 
@@ -46,7 +51,7 @@ Pores lower the thermal conductivity, but also the power factor. Hosseini, Roman
 ([ACS Appl. Energy Mater. 2021](https://doi.org/10.1021/acsaem.0c02640)) compared pores of several shapes in silicon and
 showed how a higher carrier concentration can win back part of the loss.
 
-<p align="center"><img src="archive/2021/Figs/TOC_1.png" alt="Power factor of porous silicon against carrier concentration for several pore shapes" width="520"></p>
+<p align="center"><img src="docs/images/paper_pores.png" alt="Power factor of porous silicon against carrier concentration for several pore shapes" width="520"></p>
 
 ### Inclusions in a crystal with ellipsoidal bands
 
@@ -61,7 +66,7 @@ barriers as in the papers and also for high ones. The method is explained under
 In Si₀.₈Ge₀.₂, alloying, grain boundaries and pores act together. The same authors
 ([Nanomaterials 2021](https://doi.org/10.3390/nano11102591)) studied how they combine and where the best doping then lies.
 
-<p align="center"><img src="archive/2021/Figs/TOC_3.png" alt="Figure of merit of silicon-germanium with pores and grain boundaries against carrier concentration" width="520"></p>
+<p align="center"><img src="docs/images/paper_sige.png" alt="Figure of merit of silicon-germanium with pores and grain boundaries against carrier concentration" width="520"></p>
 
 ## Install
 
@@ -83,9 +88,13 @@ result = model.solve(temperature=np.arange(300, 1201, 100), density=1e26)      #
 result.conductivity, result.seebeck, result.power_factor                       # S/m, V/K, W/(m K^2)
 result.save("silicon.csv")
 
-# add 5 % spherical inclusions of 4 nm radius with a 0.3 eV barrier
-composite = model.with_(te.SphericalInclusions(radius=4e-9, volume_fraction=0.05, barrier=0.3))
-composite.solve(600, 1e26).seebeck
+# add 5 % SiC particles of 4 nm radius; their barrier follows from the alignment of the bands
+particles = te.AlignedInclusions(radius=4e-9, volume_fraction=0.05, inclusion=te.silicon_carbide(), offset=-0.45)
+particles.bands(model.state(600, 1e26)).center                                 # barrier at the center, eV
+model.with_(particles).solve(600, 1e26).seebeck
+
+# or give the height of a flat barrier yourself
+model.with_(te.SphericalInclusions(radius=4e-9, volume_fraction=0.05, barrier=0.1)).solve(600, 1e26).seebeck
 ```
 
 Everything is in SI units, except energies, which are in eV from the band edge. So 10²⁰ cm⁻³ is `1e26`.
@@ -139,6 +148,7 @@ checklist to go through before you publish.
 | Ionized impurities | `IonizedImpurities` | screening by all valleys (RPA) and exact phase shifts; Born and Thomas–Fermi as options |
 | Alloy disorder | `AlloyDisorder` | Harrison–Hauser |
 | Spheres and cylinders | `SphericalInclusions`, `CylindricalInclusions` | full solution of the wave equation, any barrier or well; ellipsoidal valleys for spheres |
+| Inclusions of a second material | `AlignedInclusions`, `align_sphere` | barrier from Poisson's equation, then the full solution for that shape on ellipsoidal valleys |
 | Pores of other shapes | `ConvexPores` | geometric limit from the volume-to-surface ratio, ellipsoidal valleys |
 | Weak inclusions | `BornInclusions` | form factors of spheres, boxes, cylinders and prisms on ellipsoidal valleys, with a validity warning |
 | Grain boundaries | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
@@ -329,7 +339,8 @@ $$
 U(\mathbf r) = U_0 \enspace \text{ inside}, \qquad U(\mathbf r) = 0 \enspace \text{ outside}
 $$
 
-For a pore, $U_0$ is the electron affinity. For a second phase, it is the band offset, negative for a well.
+For a pore, $U_0$ is the electron affinity. For a second phase it is the height of the barrier, negative for a well. The
+[next section](#band-alignment-of-an-inclusion) calculates that height, and the bending of the bands that the step leaves out.
 
 **Any barrier height.** `SphericalInclusions` and `CylindricalInclusions` solve the wave equation inside and outside the
 inclusion and sum all partial waves. This is exact for one inclusion. The rate is $N\thinspace v\thinspace \sigma_{tr}$ for $N$ inclusions per volume, so the volume
@@ -377,29 +388,62 @@ Pores of a few nanometres at 5 % porosity lower the highest power factor by 15 t
 10 % (left). The radius matters as much as the porosity (right). Large pores cost little more than the volume they take. Small ones
 scatter more, because the same volume then has more surface: at 5 % porosity, the loss grows from 8 % at 30 nm to 34 % at 1 nm.
 
-**Which inclusions raise the Seebeck coefficient?** The map covers a range of radii and band offsets at one doping and
-temperature:
+### Band alignment of an inclusion
 
-![Change of the Seebeck coefficient and power factor against radius and band offset](docs/images/readme_inclusion_map.png)
+Where two materials touch, electrons move until one Fermi level holds everywhere. The charge that has moved bends the bands.
+Around a spherical inclusion, the conduction-band edge $E_c(r)$ follows from Poisson's equation:
 
-*Silicon with 5 % spheres at 600 K. Only scattering is included. Blue is a gain, red a loss.*
+$$
+\frac{1}{r^2}\frac{d}{dr}\left(\varepsilon\thinspace r^2\thinspace\frac{dE_c}{dr}\right) = e^2\left[N_D(r)-n(r)\right], \qquad
+n(r) = \int D(E)\thinspace f\left(E+E_c(r)-E_f\right)dE
+$$
 
-Small wells raise the Seebeck coefficient most, here by up to 11 %, because they scatter slow electrons more than fast ones. The gain
-in power factor is below 1 %, since the conductivity falls too. High barriers act
-like hard walls and change mainly the conductivity. The best combination depends on the material, doping and temperature, so draw this
-map for your own case with `inclusion_map` in `examples/readme_figures.py`. Treat radii near 1 nm as a guide only: such an inclusion
-has few atoms, and its potential has no sharp edge.
+$N_D$ is the density of ionized dopants, $n$ the density of electrons and $\varepsilon$ the permittivity, each with the values of the
+material at $r$. Far away, $E_c=0$ and $n=N_D$. At the contact, $E_c$ jumps by the offset $\Delta E_c$ between the two materials.
+Electrons and bands depend on each other, so `align_sphere` solves both together.
+
+For SiC in silicon, internal photoemission gave offsets of 0.45 eV for the conduction band and 1.7 eV for the valence band (Afanas'ev
+et al., quoted in [this paper](https://www.nature.com/articles/s41598-017-17985-9)). The band gaps, 2.36 and 1.12 eV, fit these numbers only if
+the conduction band of SiC lies below that of silicon at the contact: $\Delta E_c=-0.45$ eV.
+
+![Band edge in and around a SiC particle, and the height of the barrier against the size of the particle](docs/images/readme_aligned_bands.png)
+
+*Left: the aligned bands of a particle. Right: the band edge at its center, for* $\Delta E_c=-0.45$ *eV.*
+
+- **SiC becomes a barrier.** Electrons flow from the doped silicon into the SiC and raise its band. In a particle of 8 nm, about 50 electrons
+  are enough. The band edge at the center ends up 0.12 eV above that of silicon, at the Fermi level.
+- **The contact has a structure of its own.** The silicon next to the particle loses electrons, which leaves a thin rim, here 0.21 eV high.
+  Just inside the SiC a narrow dip remains.
+- **The barrier grows with size and doping.** The band bends only where there are electrons. Once it rises above the Fermi level,
+  few are left to bend it further. In a large, undoped particle the Fermi level would end up near the middle of the gap, with a barrier of about half
+  the gap. Particles of a few nanometres are too small for that: even at 100 nm the barrier is still below 0.4 eV at this doping.
+- **The offset matters less than one might expect.** Without any step at the contact, the center is at 0.15 eV instead of 0.12 eV.
+
+```python
+sic = te.silicon_carbide()
+bands = te.align_sphere(radius=4e-9, offset=-0.45, matrix=te.silicon(), inclusion=sic, temperature=500, density=2.8e26)
+bands.center, bands.rim, bands.fermi_level                              # eV from the band edge of silicon
+bands.r, bands.band_edge, bands.density                                 # the profile, m, eV and 1/m^3
+
+# acceptors in the SiC, or electrons trapped at its surface, make the barrier higher
+te.align_sphere(4e-9, -0.45, te.silicon(), sic, 500, 2.8e26, inclusion_doping=-1e26).center
+te.align_sphere(4e-9, -0.45, te.silicon(), sic, 500, 2.8e26, interface_carriers=3e17).rim          # 3e13 per cm^2
+```
+
+`AlignedInclusions` uses the calculated profile, rim and dip included, as the potential that scatters. It solves the wave equation for it at
+the temperature and carrier density of each calculation. The model treats the density of electrons at each point like that of a uniform crystal.
+That is a rough description of the dip, which is only about 1 nm wide.
 
 ### The filtering valley
 
 Energy filtering needs a mechanism that scatters slow electrons more than fast ones. Inclusions with a low barrier do this: the lifetime
 has a valley, with its lowest point close to the height of the barrier.
 
-![Lifetime against energy for four barrier heights, and the energy of the shortest lifetime against the barrier](docs/images/readme_valley.png)
+![Lifetime against energy for flat barriers and for SiC with aligned bands, and the energy of the shortest lifetime](docs/images/readme_valley.png)
 
-*Left: the dots mark the lowest point of each valley. Right: its energy for three radii.*
+*The dots mark the lowest point of each valley. Middle: SiC in silicon with 2.8 × 10²⁰ carriers per cm³, for three steps at the contact.*
 
-Three things shape the curves:
+Three things shape the curves of a flat barrier (left):
 
 - **Below the barrier,** an electron cannot enter the inclusion and bounces off. A faster electron meets more inclusions per second, so
   the lifetime falls as the energy rises.
@@ -407,23 +451,67 @@ Three things shape the curves:
   rises again. For a barrier of 0.1 eV it is 4.5 times longer at 0.5 eV than at the bottom of the valley.
 - **With a high barrier,** all electrons that carry current are below it. The valley moves out of reach, and the inclusions act like hard walls (dashed line).
 
-To filter, the barrier should therefore lie within the energies that carry the current, close to the Fermi level.
+To filter, the barrier should therefore lie within the energies that carry the current, close to the Fermi level. The alignment
+of the bands puts it there by itself, because electrons keep flowing into a small particle until its band edge has risen to about the Fermi level.
+The aligned SiC (middle) has its valley between 0.10 and 0.24 eV. With the measured offset, the dip at the contact lets some slow electrons pass, which
+gives the peak near 0.04 eV.
 
 A valley alone is not enough. It must also be deep compared with the other mechanisms, because the shortest lifetime decides.
 An electron travels $4r_0/3\phi$ between two spheres, about 100 nm for a radius of 4 nm and a volume fraction of 5 %. In silicon with
 3 × 10²⁰ carriers per cm³ at 500 K, phonons and dopants limit the lifetime to about 10 fs, against 380 fs at the bottom of
-the 0.1 eV valley. The Seebeck coefficient then rises by less than 1 %. A larger volume fraction or a matrix with less scattering makes
-the effect larger.
+the 0.1 eV valley. The Seebeck coefficient then changes by about 1 % at most. A larger volume fraction or a matrix with less scattering makes
+the effect larger, and so does a structure in which electrons cannot go around the barrier. The next section compares the two cases.
 
 To find the valley for your own material:
 
 ```python
 matrix = te.bulk_silicon_model()
 state = matrix.state(temperature=500, density=3e26)
-rate = te.SphericalInclusions(radius=4e-9, volume_fraction=0.05, barrier=0.1).rate(state)
+rate = te.SphericalInclusions(radius=4e-9, volume_fraction=0.05, barrier=0.1).rate(state)       # or AlignedInclusions(...)
 print("strongest scattering at", state.energy[rate.argmax()], "eV")
 print("share of all scattering there", (rate / (rate + 1 / matrix.lifetime(state))).max())
 ```
+
+### SiC in silicon: from the barrier to the current
+
+How much a barrier filters depends on whether electrons can avoid it. Two limits frame the answer:
+
+1. **Separate particles.** Electrons go around them and are only scattered. This is `AlignedInclusions`.
+2. **Barriers across every path,** for example along the grain boundaries. Only electrons above the barrier carry current. This is
+   `ideal_filtering` with the calculated barrier as its threshold.
+
+![Conductivity and Seebeck coefficient of silicon with 5 % SiC, measured and calculated for both limits](docs/images/readme_sic_filtering.png)
+
+*Circles: 5 % SiC, heating, from [arXiv:2110.13375](https://arxiv.org/abs/2110.13375). The particles are 8 nm wide, as measured there. The lines use the
+measured carrier density and the mean free path fitted to the sample without SiC (2.5 nm). Nothing is fitted to the sample with SiC. The
+gray line lies under the blue one.*
+
+Separate particles hardly change the current, because phonons, dopants and grains scatter far more often. If every electron has to cross
+the barrier, the conductivity falls and the Seebeck coefficient rises by about as much as in the experiment. The low barrier from the
+aligned bands therefore explains both changes at once, provided that it lies across the paths of the electrons.
+
+This is an explanation of the trend, not a fit. The numbers shift with the offset at the contact and with the model of the silicon around the
+particles; [Validation](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#silicon-with-sic) shows by how much.
+
+```python
+matrix = te.bulk_silicon_model().with_(te.GrainBoundaries(2.5e-9))
+barrier = te.align_sphere(4e-9, -0.45, te.silicon(), te.silicon_carbide(), 500, 2.8e26).center
+separate = matrix.with_(te.AlignedInclusions(4e-9, 0.05, te.silicon_carbide(), -0.45)).solve(500, 2.8e26)
+across = te.ideal_filtering(matrix, 500, 2.8e26, np.array([0, barrier]))         # without and with the barrier
+```
+
+**Which inclusions raise the Seebeck coefficient?** The map covers a range of radii and of steps at the contact for separate particles in an
+ideal crystal:
+
+![Change of the Seebeck coefficient and power factor against radius and step at the contact](docs/images/readme_inclusion_map.png)
+
+*Silicon with 5 % undoped SiC-like spheres at 600 K. Only scattering is included. Blue is a gain, red a loss.*
+
+Small particles whose band edge lies well below that of silicon raise the Seebeck coefficient most, here by up to 6 %. They are too small for
+the band to rise to the Fermi level, so they stay wells, which scatter slow electrons more than fast ones. Around a step of zero, a low barrier
+gives a faint gain at all sizes. The power factor of separate particles hardly gains anywhere (0.1 % at best), since the conductivity
+falls too. The best combination depends on the material, doping and temperature, so draw this map for your own case with `inclusion_map` in
+`examples/readme_figures.py`. Treat radii near 1 nm as a guide only: such an inclusion has few atoms, and its potential has no sharp edge.
 
 ### Scattering on ellipsoidal energy surfaces
 
@@ -469,10 +557,11 @@ $$
 
 ![Ellipsoidal energy surface, scaled inclusion, and scattering rates along and across the valley](docs/images/readme_ellipsoid.png)
 
-*Silicon. Left: a transition on the energy surface. Middle: a sphere of 4 nm radius after the scaling. Right: the rates.
-Dashed: a spherical valley with the same number of states.*
+*Silicon. Left: a transition on the energy surface. Middle: a sphere of 4 nm radius after the scaling. Right: the rates for SiC with aligned
+bands at 500 K and 2.8 × 10²⁰ cm⁻³. Dashed: a spherical valley with the same number of states.*
 
-Electrons lose their motion across the valley 3 to 4 times faster than their motion along it. The average rate is about a third higher
+Electrons lose their motion across the valley faster than their motion along it: 3 to 4 times faster for a flat barrier of 0.3 eV, and 1 to 3
+times for the aligned SiC. For a flat barrier, the average rate is about a third higher
 than for a spherical valley. For pores much larger than the wavelength, step 3 can be done by hand and gives a factor of 1.37 for silicon, whatever
 the shape of the pores, if they are oriented at random. `ConvexPores` includes it.
 
@@ -484,9 +573,7 @@ average = spheres.rate(s)                                               # what T
 round_valley = te.SphericalInclusions(4e-9, 0.05, 0.3, valley="sphere").rate(s)     # for comparison
 ```
 
-For another material, give its two masses to `EllipsoidalBand`. The MATLAB programs of 2021, which sum over triangles on the
-ellipsoid, are kept as a record in [`archive/2021/Matlab`](https://github.com/ariahosseini/ThermoElectric/tree/master/archive/2021/Matlab).
-They use the Born approximation and other choices for the angle and the gradient, so their rates differ from those of the package.
+For another material, give its two masses to `EllipsoidalBand`. `AlignedInclusions` has the same `axis_rates` and `valley` options.
 
 ### Grain boundaries
 
@@ -591,8 +678,7 @@ from ThermoElectric import published
 published.silicon_model().solve(500, 1e26)
 ```
 
-[`examples/reproduce_2021_silicon.py`](examples/reproduce_2021_silicon.py) draws the curves with and without SiC. The
-original scripts, data and figures are in [`archive/2021`](archive/2021). The functions of
+[`examples/reproduce_2021_silicon.py`](examples/reproduce_2021_silicon.py) draws the curves with and without SiC. The functions of
 version 1 have new names and use SI units; the [changelog](CHANGELOG.md) lists the replacements.
 
 ## Data included

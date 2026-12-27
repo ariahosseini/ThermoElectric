@@ -45,7 +45,6 @@ addopts = "--doctest-modules"
 
 [tool.ruff]
 line-length = 130
-extend-exclude = ["archive"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "NPY"]

@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If this software helps your research, please cite it and the papers it builds on."
 title: "ThermoElectric"
 type: software
-version: 2.1.0
+version: 2.2.0
 license: MIT
 repository-code: "https://github.com/ariahosseini/ThermoElectric"
 authors:

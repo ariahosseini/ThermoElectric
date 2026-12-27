@@ -139,3 +139,13 @@ def silicon_germanium(x, alloy_potential=1.17, alpha=0.5):
         lattice_constant=(5.431 + 0.2 * x + 0.027 * x ** 2) * 1e-10,
         alloy_fraction=x, alloy_potential=alloy_potential, gap=None, hole_dos_mass=None,
     )
+
+
+def silicon_carbide():
+    """n-type cubic silicon carbide, 3C-SiC, for use as an inclusion.
+
+    Masses 0.677 and 0.247 m_e from cyclotron resonance (Kaplan et al. 1985), three valleys, dielectric constant 9.72
+    (Patrick & Choyke 1970), lattice constant 4.3596 Angstrom, all as listed in the Ioffe semiconductor database,
+    https://www.ioffe.ru/SVA/NSM/Semicond/SiC/. The band is taken as parabolic.
+    """
+    return Material(name="3C-SiC", band=EllipsoidalBand(0.677, 0.247, 3), dielectric_constant=9.72, lattice_constant=4.3596e-10)

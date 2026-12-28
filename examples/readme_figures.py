@@ -361,6 +361,44 @@ def filtering():
           pf.max(axis=0)[::20].round(2), "thresholds", u[np.argmax(pf, axis=0)][::20].round(3))
 
 
+def long_pores():
+    """Lifetimes for long pores of three cross-sections, and flat pores against the direction of the current."""
+    bulk, t, n = te.bulk_silicon_model(), 300, 1e26
+    s = bulk.state(t, n)
+    keep = s.energy > 0.004
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    a.loglog(s.energy[keep], 1e15 * bulk.lifetime(s)[keep], color=INK, label="phonons and dopants")
+    area = np.pi * 10 ** 2
+    side = np.sqrt(4 * area / np.sqrt(3))
+    for label, shape, size, color in (("round, 10 nm radius", "cylinder", (10,), BLUE),
+                                      ("square", "box", (np.sqrt(area), np.sqrt(area)), ORANGE),
+                                      ("triangular", "prism", (side, side * np.sqrt(3) / 2), AQUA)):
+        rate = te.OrientedInclusions(shape, tuple(x * 1e-9 for x in size) + (np.inf,), 0.05, None).rate(s)
+        a.loglog(s.energy[keep], 1e15 / rate[keep], color=color, label=label)
+        print(label, "times weaker than phonons and dopants at 0.05, 0.1, 0.3 eV",
+              np.interp([0.05, 0.1, 0.3], s.energy[keep], 1 / rate[keep] / bulk.lifetime(s)[keep]).round())
+    a.set(xlabel="Electron energy (eV)", ylabel="Lifetime (fs)", xlim=(0.005, 1), ylim=(5, 6000),
+          title="Long pores of equal cross-section")
+    a.legend(fontsize=9, loc="center right", bbox_to_anchor=(1, 0.4))
+
+    width = np.geomspace(2, 20, 12)
+    reference = float(bulk.solve(t, n).conductivity)
+    for current, label, color in (("z", "along the pores", AQUA), ("y", "across, onto the narrow side", BLUE),
+                                  ("x", "across, onto the wide side", ORANGE)):
+        change = [100 * float(bulk.with_(te.OrientedInclusions("box", (w * 1e-9, 5e-9 * w, np.inf), 0.05, None, current=current))
+                              .solve(t, n).conductivity) / reference - 100 for w in width]
+        b.semilogx(width, change, color=color, label=label)
+        print(current, "at 2, 5, 20 nm", np.interp([2, 5, 20], width, change).round(1))
+    b.set_xticks([2, 5, 10, 20], ["2", "5", "10", "20"])
+    b.minorticks_off()
+    b.set_yticks([0, -5, -10, -15], ["0", "−5", "−10", "−15"])
+    b.set(xlabel="Thickness of the pores (nm)", ylabel="Change of the conductivity (%)", ylim=(-18, 1),
+          title="Flat pores, five times as wide as thick")
+    b.legend(fontsize=9, loc="lower right", title="current", title_fontsize=9)
+    fig.suptitle("Silicon at 300 K, 10$^{20}$ cm$^{-3}$, 5 % long pores, scattering only")
+    save(fig, "long_pores")
+
+
 def lorenz():
     fig, ax = plt.subplots(figsize=(6.2, 3.9))
     n = np.logspace(24, 27, 31)
@@ -378,6 +416,6 @@ def lorenz():
 
 
 if __name__ == "__main__":
-    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, aligned_bands, ellipsoid, valley, sic_filtering,
-                 inclusion_map, filtering, lorenz):
+    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, long_pores, aligned_bands, ellipsoid, valley,
+                 sic_filtering, inclusion_map, filtering, lorenz):
         draw()

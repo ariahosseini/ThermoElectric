@@ -10,7 +10,10 @@ SphericalInclusions, CylindricalInclusions
 ConvexPores
     Any convex shape, in the limit where the wavelength is short and the barrier is high.
 BornInclusions
-    Any shape with a form factor, for weak barriers only. A warning is given outside that range.
+    Any shape with a form factor, oriented at random, for weak barriers only. A warning is given outside that range.
+OrientedInclusions
+    The same shapes turned the same way everywhere, and long parallel pores with a round, rectangular or triangular
+    cross-section. For weak barriers, or impenetrable and larger than the wavelength.
 
 Ellipsoidal valleys
 -------------------
@@ -217,9 +220,24 @@ class ConvexPores(_InValleys):
 
 
 # ------------------------------------------------------------------ Born approximation
+SHAPES = ("sphere", "box", "cylinder", "prism", "right prism")
+
+
 def _half_sinc(length, q):
     """sin(q l / 2) / (q l / 2)"""
     return np.sinc(length * q / (2 * np.pi))
+
+
+def _triangle(a, b):
+    """Mean of exp(i q.r) over a triangle; a and b are the phases at two of its corners, relative to the third."""
+    def edge(x):
+        return np.exp(0.5j * x) * np.sinc(x / (2 * np.pi))
+
+    close, middle = np.abs(b - a) < 1e-5, (a + b) / 2
+    small = np.abs(middle) < 1e-2
+    slope = np.where(small, 0.5j - middle / 3 - 0.125j * middle ** 2 + middle ** 3 / 30,
+                     (np.exp(1j * middle) - edge(middle)) / np.where(small, 1, middle))
+    return -2j * np.where(close, slope, (edge(b) - edge(a)) / np.where(close, 1, b - a))
 
 
 def form_factor(shape, dimensions, q):
@@ -227,16 +245,19 @@ def form_factor(shape, dimensions, q):
 
     Parameters
     ----------
-    shape : {"sphere", "box", "cylinder", "prism"}
+    shape : {"sphere", "box", "cylinder", "prism", "right prism"}
+        The base of a prism is an isosceles triangle, that of a right prism a triangle with its right angle between
+        base and height.
     dimensions : tuple
-        (radius,), (lx, ly, lz), (radius, height) or (base, triangle height, length), in m.
+        (radius,), (lx, ly, lz), (radius, height) or (base, triangle height, length), in m. The base is along x and the
+        triangle height along y; the last length is along z. ``np.inf`` makes it a long pore, for q across its axis.
     q : array, shape (..., 3)
-        Momentum transfer in 1/m. Cylinder and prism axes are along z.
+        Momentum transfer in 1/m.
 
     Returns
     -------
     (array, float)
-        Form factor (complex for the prism) and volume in m^3.
+        Form factor (complex for the prisms) and volume in m^3, or cross-section in m^2 for a long pore.
     """
     q = np.asarray(q, dtype=float)
     qx, qy, qz = q[..., 0], q[..., 1], q[..., 2]
@@ -246,22 +267,21 @@ def form_factor(shape, dimensions, q):
         small = x < 1e-2
         y = np.where(small, 1.0, x)
         return np.where(small, 1 - x ** 2 / 10, 3 * (np.sin(y) - y * np.cos(y)) / y ** 3), 4 / 3 * np.pi * r ** 3
+    if shape not in SHAPES:
+        raise ValueError(f"unknown shape {shape!r}")
+    length = dimensions[-1]
+    ends, length = (1.0, 1.0) if np.isinf(length) else (_half_sinc(length, qz), length)
     if shape == "box":
-        a, b, c = dimensions
-        return _half_sinc(a, qx) * _half_sinc(b, qy) * _half_sinc(c, qz), a * b * c
+        a, b, _ = dimensions
+        return _half_sinc(a, qx) * _half_sinc(b, qy) * ends, a * b * length
     if shape == "cylinder":
-        r, h = dimensions
+        r, _ = dimensions
         x = np.maximum(np.hypot(qx, qy) * r, 1e-9)
-        return 2 * j1(x) / x * _half_sinc(h, qz), np.pi * r ** 2 * h
-    if shape == "prism":
-        base, height, length = dimensions
-        # vertices (-b/2, 0), (b/2, 0), (0, h): integrate the width over y with Gauss-Legendre points
-        t, w = np.polynomial.legendre.leggauss(48)
-        y, wy = height * (t + 1) / 2, w / 2
-        width = 1 - y / height
-        area = np.sum(wy * width * _half_sinc(base * width, qx[..., None]) * np.exp(1j * qy[..., None] * y), axis=-1) * 2
-        return area * _half_sinc(length, qz), base * height / 2 * length
-    raise ValueError(f"unknown shape {shape!r}")
+        return 2 * j1(x) / x * ends, np.pi * r ** 2 * length
+    base, height, _ = dimensions
+    x, y = qx * base, qy * height                                 # phases between the corners of the triangle
+    area = _triangle(x, y) if shape == "right prism" else np.exp(-0.5j * x) * _triangle(x, x / 2 + y)
+    return area * ends, base * height / 2 * length
 
 
 def born_validity(barrier, size, energy, band):
@@ -293,6 +313,8 @@ class BornInclusions(_InValleys):
 
     def __init__(self, shape, dimensions, volume_fraction, barrier, valley="ellipsoid"):
         super().__init__(volume_fraction, valley)
+        if np.isinf(dimensions[-1]):
+            raise ValueError("long pores are parallel, not oriented at random; use OrientedInclusions")
         self.shape, self.dimensions, self.barrier = shape, tuple(dimensions), barrier
         self.volume = form_factor(shape, dimensions, np.zeros(3))[1]
 

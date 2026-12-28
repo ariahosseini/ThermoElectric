@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.0
+
+### Added
+
+- `OrientedInclusions`: pores and inclusions that are all turned the same way, and long parallel pores with a round, rectangular or
+  triangular cross-section. It uses the matrix elements of the 2021 paper on porous silicon on ellipsoidal valleys, or impenetrable
+  faces, and takes the direction of the current. `lifetime_at` gives the lifetime of single wave vectors.
+- `form_factor` and `BornInclusions`: prisms with a right-angled base (`"right prism"`). `form_factor` also takes long pores.
+
+### Changed
+
+- The form factor of prisms is calculated in closed form, which is faster and stays accurate for large prisms.
+
 ## 2.2.0
 
 ### Added

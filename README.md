@@ -51,7 +51,9 @@ ThermoElectric calculates this barrier; see [Band alignment](#band-alignment-of-
 
 Pores lower the thermal conductivity, but also the power factor. Hosseini, Romano and Greaney
 ([ACS Appl. Energy Mater. 2021](https://doi.org/10.1021/acsaem.0c02640)) compared pores of several shapes in silicon and
-showed how a higher carrier concentration can win back part of the loss.
+showed how a higher carrier concentration can win back part of the loss. They also found that long pores, which run through
+the whole material, scatter electrons far less than dopants and phonons do. [Long pores](#long-pores-and-pores-with-a-fixed-orientation)
+shows both calculations.
 
 <p align="center"><img src="docs/images/paper_pores.png" alt="Power factor of porous silicon against carrier concentration for several pore shapes" width="520"></p>
 
@@ -158,6 +160,7 @@ checklist to go through before you publish.
 | Inclusions of a second material | `AlignedInclusions`, `align_sphere` | barrier from Poisson's equation, then the full solution for that shape on ellipsoidal valleys |
 | Pores of other shapes | `ConvexPores` | geometric limit from the volume-to-surface ratio, ellipsoidal valleys |
 | Weak inclusions | `BornInclusions` | form factors of spheres, boxes, cylinders and prisms on ellipsoidal valleys, with a validity warning |
+| Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
 | Grain boundaries | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
 | Energy filtering | `ideal_filtering`, `best_threshold`, `PhenomenologicalFilter` | upper bound, or a constant extra rate |
@@ -368,7 +371,13 @@ M_\text{sphere} = \frac{4\pi U_0}{q^3}\left[\sin(qr_0)-qr_0\cos(qr_0)\right], \q
 M_\text{cylinder} = 2\pi r_0U_0h\enspace \frac{J_1(q_rr_0)}{q_r}\enspace \frac{\sin(q_zh/2)}{q_zh/2}
 $$
 
-`BornInclusions` uses these and the ones of boxes and triangular prisms, averaged over orientation. For fast electrons, they hold
+and that of a box with the sides $l_x$, $l_y$ and $l_z$ is
+
+$$
+M_\text{box} = 8\thinspace U_0\enspace \frac{\sin(q_xl_x/2)}{q_x}\enspace \frac{\sin(q_yl_y/2)}{q_y}\enspace \frac{\sin(q_zl_z/2)}{q_z}
+$$
+
+`BornInclusions` uses these and the ones of triangular prisms, averaged over orientation. For fast electrons, they hold
 while $U_0$ is well below $\hbar v$ divided by the size. For higher barriers the class warns you and names the alternatives.
 
 **High barriers and pores much larger than the wavelength.** The rate then depends only on the ratio of volume to surface, for
@@ -394,6 +403,53 @@ $\kappa_e$ and the lattice thermal conductivity by the same factor (`effective_m
 Pores of a few nanometres at 5 % porosity lower the highest power factor by 15 to 25 %, and the best doping moves up by about
 10 % (left). The radius matters as much as the porosity (right). Large pores cost little more than the volume they take. Small ones
 scatter more, because the same volume then has more surface: at 5 % porosity, the loss grows from 8 % at 30 nm to 34 % at 1 nm.
+
+### Long pores and pores with a fixed orientation
+
+Etched or templated pores often run through the whole material, all in one direction. An electron then keeps its motion along the
+pores, here the $z$ axis, and can only scatter to states with the same $k_z$. On the ellipsoidal energy surface, an ellipse of such
+states is left. The matrix element per length of pore is an integral over the cross-section $A$:
+
+$$
+M_\text{long} = U_0\int_A e^{i(q_xx+q_yy)}\thinspace dx\thinspace dy, \qquad q_z=0, \qquad
+\frac{1}{\tau_{np}(\mathbf k)} = \frac{\phi}{2\pi\hbar A}\oint\frac{|M_\text{long}|^2}{|\nabla_\perp E|}\thinspace(1-\cos\theta)\thinspace dl'
+$$
+
+Here $\nabla_\perp E$ is the gradient across the pores and $dl'$ a step along the ellipse.
+
+For a rectangle, a circle and a triangle, these are the matrix elements of Hosseini, Romano and Greaney
+([ACS Appl. Energy Mater. 2021](https://doi.org/10.1021/acsaem.0c02640), Eqs. 12 to 14). `OrientedInclusions` has them, and also
+those of boxes, cylinders and triangular prisms of finite length (Eqs. 8 to 11). The axes of the pores are those of the crystal, and
+`current` sets the direction of the current. The rate of each valley and axis is in `valley_rates`.
+
+These equations are for weak barriers. The barrier of a real pore is several eV high, so use `barrier=None`. The pores are then
+impenetrable and reflect electrons at their faces. In the coordinates that make the energy surface
+[a sphere](#scattering-on-ellipsoidal-energy-surfaces), a face of area $A_f$ with the normal $\boldsymbol\nu$ adds
+
+$$
+\frac{1}{\tau_i} = \frac{3}{4}\thinspace N\thinspace v\sum_f A_f\thinspace \nu_{f,i}^2, \qquad i = x, y, z
+$$
+
+![Lifetimes for long pores, and the conductivity with flat pores for three directions of the current](docs/images/readme_long_pores.png)
+
+*Left: lifetimes for long pores of three cross-sections. Right: long pores with a flat, rectangular cross-section, for current in three
+directions. The volume lost to the pores is not included.*
+
+Long pores of 10 nm radius scatter electrons 20 to 60 times less often than phonons and dopants do (left, between 0.05 and 0.3 eV),
+whatever their cross-section.
+Such pores hardly change the Seebeck coefficient, and the conductivity falls mostly by the volume they take. Thin, flat pores do
+affect the current that has to pass their wide side (right).
+
+```python
+model = te.bulk_silicon_model()
+square = te.OrientedInclusions("box", (10e-9, 10e-9, np.inf), volume_fraction=0.05, barrier=None, current="x")
+flat = te.OrientedInclusions("box", (3e-9, 15e-9, np.inf), 0.05, None)          # current along x, onto the wide side
+model.with_(flat).solve(300, 1e26).conductivity
+
+# lifetime of single wave vectors, measured from the bottom of a valley along x, for a weak barrier
+weak = te.OrientedInclusions("right prism", (4e-9, 3e-9, np.inf), 0.05, barrier=0.02)
+weak.lifetime_at([[5e8, 2e8, 0], [0, 4e8, 1e8]], te.silicon().band)
+```
 
 ### Band alignment of an inclusion
 

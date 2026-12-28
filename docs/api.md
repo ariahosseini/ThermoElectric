@@ -52,6 +52,9 @@
 .. automodule:: ThermoElectric.scattering.inclusions
    :members:
 
+.. automodule:: ThermoElectric.scattering.oriented
+   :members:
+
 .. automodule:: ThermoElectric.scattering.aligned
    :members:
 

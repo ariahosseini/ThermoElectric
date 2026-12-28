@@ -18,8 +18,9 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | High temperature, light doping | the other band conducts too | solve both bands and use `combine_bands` |
 | Mean free path near the wavelength (a few nm) | the Boltzmann equation stops being reliable | treat the result as an effective description |
 | Large volume fraction of inclusions | they no longer scatter independently | keep it to a few percent |
+| `OrientedInclusions` with `barrier=None` and pores of a few nm | the wavelength is no longer small; for long round pores of 3 nm radius the rate is 10 to 30 % too low between 0.03 and 0.3 eV | compare with `CylindricalInclusions` or `SphericalInclusions` of the same size |
 | Pores closer than the mean free path | the effective-medium factor and the scattering overlap | check both limits |
-| High barriers in `BornInclusions` | the rate is far too large | use the exact classes; the warning tells you |
+| High barriers in `BornInclusions` or `OrientedInclusions` | the rate is far too large | use the exact classes, or `barrier=None` for pores; the warning tells you |
 | Strain, quantum confinement, tunnelling through continuous layers | not included | use another method |
 | Lattice thermal conductivity | not calculated | measure it, or use a phonon code |
 

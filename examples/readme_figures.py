@@ -361,6 +361,79 @@ def filtering():
           pf.max(axis=0)[::20].round(2), "thresholds", u[np.argmax(pf, axis=0)][::20].round(3))
 
 
+def pore_shapes():
+    """Separate pores of four shapes with the same volume: lifetimes, and the power factor against their size."""
+    bulk, t, n, phi = te.bulk_silicon_model(), 300, 1e26, 0.05
+    s = bulk.state(t, n)
+    keep = s.energy > 0.004
+    # volume / surface^(3/2), which fixes the ratio of volume to surface at a given volume
+    shapes = (("sphere", 1 / (6 * np.sqrt(np.pi)), BLUE), ("cylinder, as high as wide", 1 / (3 * np.sqrt(6 * np.pi)), ORANGE),
+              ("cube", 6 ** -1.5, AQUA), ("triangular prism, equal edges", np.sqrt(3) / 4 / (3 + np.sqrt(3) / 2) ** 1.5, GOLD))
+
+    def pore(compactness, radius):
+        return te.ConvexPores((compactness ** 2 * 4 / 3 * np.pi * radius ** 3) ** (1 / 3), phi)
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    a.loglog(s.energy[keep], 1e15 * bulk.lifetime(s)[keep], color=INK, label="phonons and dopants")
+    radius = np.geomspace(2, 30, 20)
+    reference = float(bulk.solve(t, n).power_factor)
+    exact = ("sphere, full solution", lambda r: te.SphericalInclusions(r, phi, 4.05), BLUE, "--")
+    for label, build, color, style in [(x, lambda r, c=c: pore(c, r), color, "-") for x, c, color in shapes] + [exact]:
+        a.loglog(s.energy[keep], 1e15 / build(4e-9).rate(s)[keep], color=color, ls=style, label=label)
+        pf = [float(bulk.with_(build(r * 1e-9)).solve(t, n).power_factor) for r in radius]
+        change = 100 * (np.array(pf) / reference - 1)
+        b.semilogx(radius, change, color=color, ls=style)
+        print(label, "power factor at 2, 4, 10, 30 nm", np.interp([2, 4, 10, 30], radius, change).round(1),
+              "lifetime at 0.1 eV", round(float(np.interp(0.1, s.energy[keep], 1e15 / build(4e-9).rate(s)[keep]))))
+    a.set(xlabel="Electron energy (eV)", ylabel="Lifetime (fs)", xlim=(0.005, 1), ylim=(5, 2000),
+          title="Pores with the volume of a 4 nm sphere")
+    b.set_xticks([2, 5, 10, 30], ["2", "5", "10", "30"])
+    b.minorticks_off()
+    b.set(xlabel="Radius of a sphere with the same volume (nm)", ylabel="Change of the power factor (%)", ylim=(None, 0),
+          title="Shape against size")
+    fig.suptitle("Silicon at 300 K, 10$^{20}$ cm$^{-3}$, 5 % separate pores, scattering only")
+    fig.legend(*a.get_legend_handles_labels(), loc="outside right center", fontsize=9)
+    save(fig, "pore_shapes")
+
+
+def long_pores():
+    """Lifetimes for long pores of three cross-sections, and flat pores against the direction of the current."""
+    bulk, t, n = te.bulk_silicon_model(), 300, 1e26
+    s = bulk.state(t, n)
+    keep = s.energy > 0.004
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    a.loglog(s.energy[keep], 1e15 * bulk.lifetime(s)[keep], color=INK, label="phonons and dopants")
+    area = np.pi * 10 ** 2
+    side = np.sqrt(4 * area / np.sqrt(3))
+    for label, shape, size, color in (("round, 10 nm radius", "cylinder", (10,), BLUE),
+                                      ("square", "box", (np.sqrt(area), np.sqrt(area)), ORANGE),
+                                      ("triangular", "prism", (side, side * np.sqrt(3) / 2), AQUA)):
+        rate = te.OrientedInclusions(shape, tuple(x * 1e-9 for x in size) + (np.inf,), 0.05, None).rate(s)
+        a.loglog(s.energy[keep], 1e15 / rate[keep], color=color, label=label)
+        print(label, "times weaker than phonons and dopants at 0.05, 0.1, 0.3 eV",
+              np.interp([0.05, 0.1, 0.3], s.energy[keep], 1 / rate[keep] / bulk.lifetime(s)[keep]).round())
+    a.set(xlabel="Electron energy (eV)", ylabel="Lifetime (fs)", xlim=(0.005, 1), ylim=(5, 6000),
+          title="Long pores of equal cross-section")
+    a.legend(fontsize=9, loc="center right", bbox_to_anchor=(1, 0.4))
+
+    width = np.geomspace(2, 20, 12)
+    reference = float(bulk.solve(t, n).conductivity)
+    for current, label, color in (("z", "along the pores", AQUA), ("y", "across, onto the narrow side", BLUE),
+                                  ("x", "across, onto the wide side", ORANGE)):
+        change = [100 * float(bulk.with_(te.OrientedInclusions("box", (w * 1e-9, 5e-9 * w, np.inf), 0.05, None, current=current))
+                              .solve(t, n).conductivity) / reference - 100 for w in width]
+        b.semilogx(width, change, color=color, label=label)
+        print(current, "at 2, 5, 20 nm", np.interp([2, 5, 20], width, change).round(1))
+    b.set_xticks([2, 5, 10, 20], ["2", "5", "10", "20"])
+    b.minorticks_off()
+    b.set_yticks([0, -5, -10, -15], ["0", "−5", "−10", "−15"])
+    b.set(xlabel="Thickness of the pores (nm)", ylabel="Change of the conductivity (%)", ylim=(-18, 1),
+          title="Flat pores, five times as wide as thick")
+    b.legend(fontsize=9, loc="lower right", title="current", title_fontsize=9)
+    fig.suptitle("Silicon at 300 K, 10$^{20}$ cm$^{-3}$, 5 % long pores, scattering only")
+    save(fig, "long_pores")
+
+
 def lorenz():
     fig, ax = plt.subplots(figsize=(6.2, 3.9))
     n = np.logspace(24, 27, 31)
@@ -378,6 +451,6 @@ def lorenz():
 
 
 if __name__ == "__main__":
-    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, aligned_bands, ellipsoid, valley, sic_filtering,
-                 inclusion_map, filtering, lorenz):
+    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
+                 valley, sic_filtering, inclusion_map, filtering, lorenz):
         draw()

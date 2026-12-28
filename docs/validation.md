@@ -114,6 +114,7 @@ Microscopy that shows where the particles sit would be a direct test.
 | Phase shifts | independent integration of the radial equation |
 | Impurity mobility | Sanborn, Allen & Mahan (1992), Fig. 2, within 16 % |
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
+| Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7; average over directions equal to random orientation; long round pores against the full solution |
 | Bands around an inclusion, and scattering by them | the checks above |
 | Ellipsoidal valleys | the checks above; equal masses give back the spherical result |
 | Form factors | numerical integration over the shape |

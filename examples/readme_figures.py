@@ -361,6 +361,41 @@ def filtering():
           pf.max(axis=0)[::20].round(2), "thresholds", u[np.argmax(pf, axis=0)][::20].round(3))
 
 
+def pore_shapes():
+    """Separate pores of four shapes with the same volume: lifetimes, and the power factor against their size."""
+    bulk, t, n, phi = te.bulk_silicon_model(), 300, 1e26, 0.05
+    s = bulk.state(t, n)
+    keep = s.energy > 0.004
+    # volume / surface^(3/2), which fixes the ratio of volume to surface at a given volume
+    shapes = (("sphere", 1 / (6 * np.sqrt(np.pi)), BLUE), ("cylinder, as high as wide", 1 / (3 * np.sqrt(6 * np.pi)), ORANGE),
+              ("cube", 6 ** -1.5, AQUA), ("triangular prism, equal edges", np.sqrt(3) / 4 / (3 + np.sqrt(3) / 2) ** 1.5, GOLD))
+
+    def pore(compactness, radius):
+        return te.ConvexPores((compactness ** 2 * 4 / 3 * np.pi * radius ** 3) ** (1 / 3), phi)
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    a.loglog(s.energy[keep], 1e15 * bulk.lifetime(s)[keep], color=INK, label="phonons and dopants")
+    radius = np.geomspace(2, 30, 20)
+    reference = float(bulk.solve(t, n).power_factor)
+    exact = ("sphere, full solution", lambda r: te.SphericalInclusions(r, phi, 4.05), BLUE, "--")
+    for label, build, color, style in [(x, lambda r, c=c: pore(c, r), color, "-") for x, c, color in shapes] + [exact]:
+        a.loglog(s.energy[keep], 1e15 / build(4e-9).rate(s)[keep], color=color, ls=style, label=label)
+        pf = [float(bulk.with_(build(r * 1e-9)).solve(t, n).power_factor) for r in radius]
+        change = 100 * (np.array(pf) / reference - 1)
+        b.semilogx(radius, change, color=color, ls=style)
+        print(label, "power factor at 2, 4, 10, 30 nm", np.interp([2, 4, 10, 30], radius, change).round(1),
+              "lifetime at 0.1 eV", round(float(np.interp(0.1, s.energy[keep], 1e15 / build(4e-9).rate(s)[keep]))))
+    a.set(xlabel="Electron energy (eV)", ylabel="Lifetime (fs)", xlim=(0.005, 1), ylim=(5, 2000),
+          title="Pores with the volume of a 4 nm sphere")
+    b.set_xticks([2, 5, 10, 30], ["2", "5", "10", "30"])
+    b.minorticks_off()
+    b.set(xlabel="Radius of a sphere with the same volume (nm)", ylabel="Change of the power factor (%)", ylim=(None, 0),
+          title="Shape against size")
+    fig.suptitle("Silicon at 300 K, 10$^{20}$ cm$^{-3}$, 5 % separate pores, scattering only")
+    fig.legend(*a.get_legend_handles_labels(), loc="outside right center", fontsize=9)
+    save(fig, "pore_shapes")
+
+
 def long_pores():
     """Lifetimes for long pores of three cross-sections, and flat pores against the direction of the current."""
     bulk, t, n = te.bulk_silicon_model(), 300, 1e26
@@ -416,6 +451,6 @@ def lorenz():
 
 
 if __name__ == "__main__":
-    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, long_pores, aligned_bands, ellipsoid, valley,
-                 sic_filtering, inclusion_map, filtering, lorenz):
+    for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
+                 valley, sic_filtering, inclusion_map, filtering, lorenz):
         draw()

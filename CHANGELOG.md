@@ -8,6 +8,7 @@
   triangular cross-section. It uses the matrix elements of the 2021 paper on porous silicon on ellipsoidal valleys, or impenetrable
   faces, and takes the direction of the current. `lifetime_at` gives the lifetime of single wave vectors.
 - `form_factor` and `BornInclusions`: prisms with a right-angled base (`"right prism"`). `form_factor` also takes long pores.
+- README: a figure that compares spherical, cylindrical, cubic and prismatic pores of the same volume.
 
 ### Changed
 

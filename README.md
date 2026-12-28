@@ -404,6 +404,18 @@ Pores of a few nanometres at 5 % porosity lower the highest power factor by 15 t
 10 % (left). The radius matters as much as the porosity (right). Large pores cost little more than the volume they take. Small ones
 scatter more, because the same volume then has more surface: at 5 % porosity, the loss grows from 8 % at 30 nm to 34 % at 1 nm.
 
+**Shape of the pores.** The next figure compares separate pores of four shapes with the same volume:
+
+![Lifetimes for spherical, cylindrical, cubic and prismatic pores, and the change of the power factor against their size](docs/images/readme_pore_shapes.png)
+
+*Solid lines: impenetrable pores much larger than the wavelength (`ConvexPores`). Dashed line: the full solution for spheres with a barrier
+of 4.05 eV (`SphericalInclusions`). The volume lost to the pores is not included.*
+
+A sphere has the least surface for its volume and scatters least. A cylinder as high as it is wide has 14 % more surface, a cube 24 % and
+a triangular prism with equal edges 40 %, and their scattering rates grow by the same factors. Size matters more than shape: for the volume of a 4 nm sphere, the
+power factor falls by 8 % with spheres and by 10 % with prisms, and for that of a 10 nm sphere by 3 % and 4 %. The dashed line shows where the simple formula ends: slow
+electrons have a wavelength longer than the pore, and the full solution gives them up to twice the scattering rate.
+
 ### Long pores and pores with a fixed orientation
 
 Etched or templated pores often run through the whole material, all in one direction. An electron then keeps its motion along the

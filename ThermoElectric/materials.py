@@ -1,9 +1,11 @@
 """Material parameters. Presets carry their sources; build a ``Material`` to study something else."""
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
+from importlib import resources
 
 import numpy as np
 
-from .bands import Band, EllipsoidalBand
+from .bands import Band, EllipsoidalBand, TabulatedBand
 from .constants import K_B
 
 
@@ -121,6 +123,27 @@ def silicon(alpha=0.5):
         sound_velocity=9.0e3, acoustic_deformation_potential=9.0, intervalley_phonons=SILICON_INTERVALLEY,
         lattice_constant=5.431e-10, gap=(1.17, 4.73e-4, 636.0), hole_dos_mass=1.0,
     )
+
+
+@lru_cache(maxsize=1)
+def _silicon_valence_band():
+    file = resources.files("ThermoElectric").joinpath("data", "si_pseudopotential", "valence_band.csv")
+    return TabulatedBand(*np.loadtxt(file, delimiter=",", skiprows=1).T)
+
+
+def silicon_holes():
+    """p-type silicon, or the holes of n-type silicon in a :class:`~ThermoElectric.TwoBandModel`.
+
+    The density of states and the velocity of the three valence bands come from the pseudopotential of Cohen & Bergstresser
+    (1966), see ``examples/silicon_valence_band.py``. Spin-orbit coupling is left out, so use it from room temperature up.
+    Phonons: acoustic potential 5.48 eV and optical coupling 10.45 eV/Angstrom at 62.08 meV, calculated from first principles
+    by Li, Graziosi & Neophytou, Phys. Rev. B 104, 195201 (2021). Nothing is fitted.
+    """
+    return Material(
+        name="Si holes", band=_silicon_valence_band(), carrier="p", dielectric_constant=11.7, mass_density=2329.0,
+        sound_velocity=9.04e3, acoustic_deformation_potential=5.48,
+        intervalley_phonons=(IntervalleyPhonon(10.45e10, 62.08e-3 / K_B, 1),), lattice_constant=5.431e-10,
+        gap=(1.17, 4.73e-4, 636.0))
 
 
 def silicon_germanium(x, alloy_potential=1.17, alpha=0.5):

@@ -22,20 +22,22 @@ from .fullband import (
     silicon_pseudopotential,
     transport_tensors,
 )
-from .materials import IntervalleyPhonon, Material, silicon, silicon_carbide, silicon_germanium
+from .materials import IntervalleyPhonon, Material, silicon, silicon_carbide, silicon_germanium, silicon_holes
 from .scattering import *  # noqa: F401,F403
 from .scattering import __all__ as _scattering
 from .transport import TransportModel, TransportResult, bulk_silicon_model, coefficients, combine_bands
+from .two_bands import TwoBandModel, TwoBandResult, two_band_silicon
 
 __version__ = "2.3.0"
 
 __all__ = ["AlignedBands", "Band", "CarrierState", "EllipsoidalBand", "FitResult", "FullBand", "IntervalleyPhonon",
            "Material", "PhenomenologicalFilter", "SurfaceInclusions", "TabulatedBand", "TransportModel", "TransportResult",
-           "TransportTensors", "align_sphere", "best_threshold", "bulk_silicon_model", "carrier_density", "carrier_state",
-           "coefficients", "combine_bands", "constants", "datasets", "debye_length", "effective_medium", "fermi_dirac",
-           "fermi_integral", "fermi_level", "fermi_window", "fit_conductivity", "ideal_filtering", "io", "published",
-           "screening_length", "silicon", "silicon_carbide", "silicon_germanium", "silicon_overlap",
-           "silicon_pseudopotential", "total_density", "transport_tensors", *_scattering]
+           "TransportTensors", "TwoBandModel", "TwoBandResult", "align_sphere", "best_threshold", "bulk_silicon_model",
+           "carrier_density", "carrier_state", "coefficients", "combine_bands", "constants", "datasets", "debye_length",
+           "effective_medium", "fermi_dirac", "fermi_integral", "fermi_level", "fermi_window", "fit_conductivity",
+           "ideal_filtering", "io", "published", "screening_length", "silicon", "silicon_carbide", "silicon_germanium",
+           "silicon_holes", "silicon_overlap", "silicon_pseudopotential", "total_density", "transport_tensors",
+           "two_band_silicon", *_scattering]
 
 _RENAMED = {     # names of version 1 and their replacements
     "analytical_dos": "EllipsoidalBand(...).dos", "analytical_group_velocity": "EllipsoidalBand(...).velocity",

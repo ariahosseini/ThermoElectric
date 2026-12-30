@@ -39,6 +39,19 @@ Hall density as input.
 
 Both fits describe the sample about equally well, so the conductivity alone does not identify the mechanism.
 
+**Undoped silicon, electrons and holes.** Nothing is fitted. The measured conductivity and carrier density are the fits of Morin & Maita, Phys. Rev.
+96, 28 (1954), which hold below 700 K.
+
+| Temperature (K) | Conductivity, model over measured |
+|---|---|
+| 400 | 0.84 |
+| 500 | 0.97 |
+| 600 | 1.11 |
+| 700 | 1.28 |
+
+The phonon-limited hole mobility is within 25 % of their fit from 300 to 700 K. The thermal conductivity of electrons, holes and pairs agrees within 20 %
+with the first-principles values of Gu, Li & Bao, [arXiv:2003.02172](https://arxiv.org/abs/2003.02172): 0.20 W/(m K) at 800 K and 5.09 at 1500 K.
+
 ## Silicon-germanium
 
 ![Conductivity and Seebeck coefficient of n-type SiGe](images/validation_sige.png)
@@ -80,6 +93,20 @@ The rates along and across the valleys of silicon were checked in five ways:
 | Weak spheres in silicon without overlaps: VASP bands against the pseudopotential | 5 to 12 % at 0.05, 0.1, 0.3 and 0.4 eV; 25 % at 0.2 eV, just above the point where the valleys meet |
 
 The VASP calculation is the silicon example that comes with the source code of BoltzTraP2.
+
+### Inclusions that stop only the minority carriers
+
+Foster and Neophytou, [arXiv:1904.05603](https://arxiv.org/abs/1904.05603), simulated 3 nm wide cylinders that stop only holes, with quantum transport in
+two dimensions. The table compares the drop of the bipolar thermal conductivity at 300 K with independent cylinders in three dimensions, for the same
+gap (0.2 eV), masses, mean free path and volume (12 %).
+
+| Hole mass | Simulation | ThermoElectric |
+|---|---|---|
+| 1 | about 60 % | 49 % |
+| 0.5 | about 80 % | 66 % |
+
+In both, the drop shrinks at higher temperature, the gain in power factor grows, and a barrier of 1 eV instead of 0.2 eV adds little. The gain itself is smaller here,
+up to 9 % at 600 K against up to 20 %.
 
 ### Bands around an inclusion
 
@@ -129,6 +156,8 @@ Microscopy that shows where the particles sit would be a direct test.
 | Impurity mobility | Sanborn, Allen & Mahan (1992), Fig. 2, within 16 % |
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
 | Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7; average over directions equal to random orientation; long round pores against the full solution |
+| Electrons and holes | charge neutrality; closed form for symmetric nondegenerate bands; one band at low temperature; the comparisons above |
+| Minority carriers at an aligned inclusion | parallel band edges; flat barrier without bending |
 | Bands around an inclusion, and scattering by them | the checks above |
 | First-principles energy surfaces | the checks above, except the VASP calculation |
 | Ellipsoidal valleys | the checks above; equal masses give back the spherical result |

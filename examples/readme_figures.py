@@ -466,6 +466,44 @@ def full_band():
     save(fig, "full_band")
 
 
+def two_bands():
+    """Undoped silicon against measurements, and inclusions that stop holes in a narrow-gap semiconductor."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    t = np.linspace(400, 700, 13)
+    model = te.two_band_silicon()
+    pairs = np.sqrt(1.5e33 * t ** 3 * np.exp(-1.21 / (te.constants.K_B * t)))        # Morin & Maita (1954), below 700 K
+    measured = 100 * te.constants.Q * pairs * (4.0e9 * t ** -2.6 + 2.5e8 * t ** -2.3)
+    r = model.solve(t, 0.0)
+    a.semilogy(1000 / t, measured, "o", ms=5, mfc="white", mec=INK, label="fit to measurements")
+    a.semilogy(1000 / t, r.conductivity, color=BLUE, label="electrons and holes")
+    a.semilogy(1000 / t, r.electrons.conductivity, color=ORANGE, ls="--", label="electrons alone")
+    a.set(xlabel="1000 / temperature (1/K)", ylabel="Conductivity (S/m)", title="Undoped silicon, nothing fitted")
+    a.legend(fontsize=9)
+    print("undoped silicon, model over measured at 400, 500, 600, 700 K", (r.conductivity / measured)[::4].round(2))
+
+    masses, gap = (1.0, 0.5), 0.2                                                    # as in arXiv:1904.05603
+    path = [te.CustomRate(lambda s, m=m: s.velocity * m * s.temperature / (15e-9 * 300), "phonons") for m in masses]
+    parts = [te.Material("narrow gap", te.EllipsoidalBand(m, m), 30.0, carrier=c) for m, c in zip(masses, "np")]
+    model = te.TwoBandModel(*(te.TransportModel(m, p) for m, p in zip(parts, path)), gap)
+    t = np.linspace(300, 600, 13)
+    doping = [te.carrier_density(parts[0].band, 0.0, x) - te.carrier_density(parts[1].band, -gap, x) for x in t]
+    plain = model.solve(t, doping)
+    film = te.PhenomenologicalFilter(0.2, 1e-22)                                     # nothing passes below the barrier
+    for label, other, color, dash in (
+            ("separate spheres, stop both carriers", model.with_spheres(3e-9, 0.1, 0.2, 0.2), ORANGE, "-"),
+            ("separate spheres, stop holes only", model.with_spheres(3e-9, 0.1, 0.0, 0.2), BLUE, "-"),
+            ("closed films, stop holes only", model.with_(holes=[film]), INK, "--")):
+        x = other.solve(t, doping)
+        b.plot(t, 100 * (x.power_factor / plain.power_factor - 1), color=color, ls=dash, label=label)
+        print(label, "at 300, 450, 600 K: power factor", (x.power_factor / plain.power_factor - 1)[::6].round(3), "bipolar heat",
+              (x.bipolar_thermal_conductivity / plain.bipolar_thermal_conductivity - 1)[::6].round(3))
+    print("bipolar share of the electronic heat", (plain.bipolar_thermal_conductivity / plain.thermal_conductivity)[::6].round(2))
+    b.axhline(0, color=INK, lw=0.8)
+    b.set(xlabel="Temperature (K)", ylabel="Change of the power factor (%)", title="n-type, gap 0.2 eV, barriers 0.2 eV")
+    b.legend(fontsize=9)
+    save(fig, "two_bands")
+
+
 def lorenz():
     fig, ax = plt.subplots(figsize=(6.2, 3.9))
     n = np.logspace(24, 27, 31)
@@ -484,5 +522,5 @@ def lorenz():
 
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
-                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band):
+                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands):
         draw()

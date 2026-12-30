@@ -4,6 +4,10 @@
 
 ### Added
 
+- `TwoBandModel`: electrons and holes at a given net doping, with the Fermi level from charge neutrality, the bipolar thermal
+  conductivity, and dopants that are screened by both kinds of carriers. `two_band_silicon` and `silicon_holes` are ready to use.
+- Inclusions with a separate barrier for each carrier: `TwoBandModel.with_spheres`, and `AlignedInclusions.for_minority` with the bands
+  lined up.
 - `FullBand`: bands on a mesh of k points, from any table or function, or from a first-principles calculation through BoltzTraP2
   (`FullBand.from_boltztrap`, optional: `pip install "ThermoElectric[boltztrap]"`).
 - `SurfaceInclusions` and `transport_tensors`: weak inclusions and rough pores that scatter on the energy surfaces of a `FullBand`, solved

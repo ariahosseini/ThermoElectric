@@ -74,6 +74,10 @@ class CarrierState:
         Energies in eV from the band edge, over the range that takes part in transport.
     window : array
         -df/dE on the grid, 1/eV.
+    opposite : CarrierState or None
+        Carriers of the other band, if a :class:`~ThermoElectric.TwoBandModel` made this state.
+    net_doping : float or None
+        Donors minus acceptors, 1/m^3, in that case. Without it, there is one dopant per carrier.
     """
 
     material: object
@@ -83,6 +87,8 @@ class CarrierState:
     energy: np.ndarray
     root: np.ndarray
     window: np.ndarray
+    opposite: object = None
+    net_doping: float | None = None
 
     @property
     def band(self) -> Band:

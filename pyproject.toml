@@ -23,6 +23,7 @@ classifiers = [
 [project.optional-dependencies]
 notebook = ["matplotlib>=3.8", "jupyter"]
 test = ["pytest>=8", "ruff>=0.6"]
+boltztrap = ["BoltzTraP2>=26.11; python_version >= '3.12'"]
 docs = ["sphinx>=7", "furo", "myst-parser>=3"]
 
 [project.urls]

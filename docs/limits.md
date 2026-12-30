@@ -21,6 +21,10 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | `OrientedInclusions` with `barrier=None` and pores of a few nm | the wavelength is no longer small; for long round pores of 3 nm radius the rate is 10 to 30 % too low between 0.03 and 0.3 eV | compare with `CylindricalInclusions` or `SphericalInclusions` of the same size |
 | Pores closer than the mean free path | the effective-medium factor and the scattering overlap | check both limits |
 | High barriers in `BornInclusions` or `OrientedInclusions` | the rate is far too large | use the exact classes, or `barrier=None` for pores; the warning tells you |
+| `FullBand`: coarse mesh | the band edge and the lowest energies suffer first: in silicon the density of states 4 meV above the edge is 20 % too low with 24 points per direction and 4 to 6 % with 40 to 48 | repeat with a finer mesh, or a larger `multiple` and `derivatives=True` |
+| `FullBand`: valleys that meet | phonons and impurities still use the average over the surface and a fixed number of valleys | compare with an ellipsoidal band |
+| `SurfaceInclusions` without `overlap` | near a band crossing the rate is too high, by about 40 % at 0.2 eV in silicon for 4 nm spheres | give the overlaps, or rely on energies below the crossing |
+| `SurfaceInclusions`: barriers of medium height | neither the Born approximation nor the rough wall applies; a warning tells you | use `SphericalInclusions`, which takes a spherical valley with the same states |
 | Strain, quantum confinement, tunnelling through continuous layers | not included | use another method |
 | Lattice thermal conductivity | not calculated | measure it, or use a phonon code |
 

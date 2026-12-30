@@ -40,6 +40,19 @@ jobs:
       - run: pip install ".[test]" "numpy==2.0.*" "scipy==1.13.*"
       - run: pytest -q
 
+  boltztrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install ".[test,boltztrap]"
+      - run: python -c "import BoltzTraP2"
+      - run: pytest -q ThermoElectric/tests/test_full_band.py
+
   notebook-and-docs:
     runs-on: ubuntu-latest
     steps:

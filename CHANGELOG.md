@@ -4,6 +4,12 @@
 
 ### Added
 
+- `FullBand`: bands on a mesh of k points, from any table or function, or from a first-principles calculation through BoltzTraP2
+  (`FullBand.from_boltztrap`, optional: `pip install "ThermoElectric[boltztrap]"`).
+- `SurfaceInclusions` and `transport_tensors`: weak inclusions and rough pores that scatter on the energy surfaces of a `FullBand`, solved
+  state by state, with tensors for crystals that are not cubic.
+- `silicon_pseudopotential` and `silicon_overlap`: a silicon band structure for tests and examples.
+- README: how the package compares with others.
 - `OrientedInclusions`: pores and inclusions that are all turned the same way, and long parallel pores with a round, rectangular or
   triangular cross-section. It uses the matrix elements of the 2021 paper on porous silicon on ellipsoidal valleys, or impenetrable
   faces, and takes the direction of the current. `lifetime_at` gives the lifetime of single wave vectors.

@@ -67,6 +67,20 @@ The rates along and across the valleys of silicon were checked in five ways:
 | Hard walls, long waves: $4\pi C^2$, with the electrostatic capacitance $C$ of a spheroid | 0.3 % |
 | Hard walls, short waves: reflection from the surface of a spheroid | 1 to 2 % across and 8 to 9 % along the valley at a radius of 60 nm |
 
+### First-principles energy surfaces
+
+| Check | Agreement |
+|---|---|
+| Ellipsoidal valley put on a mesh: density of states and velocity | 0.7 % and 0.3 % |
+| The same valley, weak spheres and boxes: `BornInclusions`, a separate integral | 1.2 % |
+| The same valley, rough walls: momentum taken by a wall of normal $\nu$ after the scaling, $Nv\int(3/16+25\nu_i^2/48)\thinspace dA$ | 0.2 % |
+| Spherical valley, rough walls | 13/9 of smooth walls within 1 % |
+| Modes of the collision matrix against a direct solution of the linear equations | rounding error |
+| Silicon, 165 k points from VASP, interpolated with BoltzTraP2 | six valleys; density of states up to 0.05 eV within 8 % of ellipsoids with 0.98 and 0.19 $m_e$ |
+| Weak spheres in silicon without overlaps: VASP bands against the pseudopotential | 5 to 12 % at 0.05, 0.1, 0.3 and 0.4 eV; 25 % at 0.2 eV, just above the point where the valleys meet |
+
+The VASP calculation is the silicon example that comes with the source code of BoltzTraP2.
+
 ### Bands around an inclusion
 
 | Check | Agreement |
@@ -116,6 +130,7 @@ Microscopy that shows where the particles sit would be a direct test.
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
 | Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7; average over directions equal to random orientation; long round pores against the full solution |
 | Bands around an inclusion, and scattering by them | the checks above |
+| First-principles energy surfaces | the checks above, except the VASP calculation |
 | Ellipsoidal valleys | the checks above; equal masses give back the spherical result |
 | Form factors | numerical integration over the shape |
 | Undoped mobility at 300 K | about 1400 cm²/Vs, measured |

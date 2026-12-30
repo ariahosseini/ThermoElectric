@@ -1,7 +1,9 @@
-"""Linear Boltzmann transport in the relaxation-time approximation."""
+"""Linear Boltzmann transport: with a relaxation time, or solved over all energies if a mechanism needs it."""
 from dataclasses import dataclass, fields
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.linalg import spsolve
 
 from .carriers import carrier_state
 from .constants import Q
@@ -117,10 +119,56 @@ class TransportModel:
         return out
 
     def lifetime(self, state):
-        """Total momentum-relaxation time (Matthiessen's rule at each energy), s."""
+        """Total momentum-relaxation time (Matthiessen's rule at each energy), s.
+
+        With polar optical phonons, carriers bring momentum from other energies. The Boltzmann equation is then solved for all
+        energies together, and this is the time that gives the resulting current.
+        """
+        return self._respond(state, self._transfers(state))[0]
+
+    def _transfers(self, state):
+        return [t for m in self.scattering for t in getattr(m, "transfers", lambda s: ())(state)]
+
+    def _respond(self, state, transfers, *forces):
+        """Drift per unit of force, divided by the velocity, s: for an electric field, then for other ``forces`` on the grid.
+
+        The equation is rate(E) x(E) - sum_i along_i(E) x(E + shift_i) = v(E) force(E), with x the mean free path.
+        """
         total = sum(self.rates(state).values())
+        if not transfers:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                time = np.where(total > 0, 1 / total, 0.0)
+            return [time, *(time * f for f in forces)]
+        e, v = state.energy, state.velocity
+        n, here = e.size, np.arange(e.size)
+        rows, columns, values = [here], [here], [total]
+        for shift, along in transfers:
+            along = np.where(e + shift <= e[-1], along, 0.0)         # above the grid, carriers fall back at once by emission
+            there = np.clip(e + shift, e[0], e[-1])
+            i = np.clip(np.searchsorted(e, there) - 1, 0, n - 2)
+            part = (there - e[i]) / (e[i + 1] - e[i])
+            rows += [here, here]
+            columns += [i, i + 1]
+            values += [-along * (1 - part), -along * part]
+        matrix = coo_matrix((np.concatenate(values), (np.concatenate(rows), np.concatenate(columns)))).tocsc()
+        path = spsolve(matrix, np.column_stack([v, *(v * f for f in forces)]))
         with np.errstate(divide="ignore", invalid="ignore"):
-            return np.where(total > 0, 1 / total, 0.0)
+            time = np.where(v > 0, np.reshape(path, (n, -1)).T / v, 0.0)
+        return list(time)
+
+    def coefficients(self, state):
+        """Conductivity, Seebeck coefficient, electronic thermal conductivity and mean energy of one carrier state, SI units."""
+        sign = -1 if self.material.carrier == "n" else 1
+        transfers, excess = self._transfers(state), state.energy - state.fermi_level
+        base = state.dos * state.velocity ** 2 / 3 * state.window
+        if not transfers:
+            return coefficients(state.energy, self.kernel(state), state.fermi_level, state.temperature, sign, state.integrate)
+        field, heat = self._respond(state, transfers, excess)
+        sigma, seebeck, _, mean = coefficients(state.energy, base * field, state.fermi_level, state.temperature, sign,
+                                               state.integrate)
+        # the current that a temperature gradient drives differs from the elastic one, so it is solved for separately
+        kappa = Q * state.integrate(base * heat * excess) / state.temperature - sigma * seebeck ** 2 * state.temperature
+        return sigma, seebeck, kappa, mean
 
     def kernel(self, state):
         """D v^2 tau / 3 * (-df/dE): how much each energy contributes to the conductivity, up to the charge."""
@@ -133,10 +181,9 @@ class TransportModel:
         """
         t, n = np.broadcast_arrays(np.asarray(temperature, float), np.asarray(density, float))
         out = np.empty((5, t.size))
-        sign = -1 if self.material.carrier == "n" else 1
         for i, (ti, ni) in enumerate(zip(t.ravel(), n.ravel())):
             s = self.state(ti, ni)
-            out[:, i] = (s.fermi_level, *coefficients(s.energy, self.kernel(s), s.fermi_level, ti, sign, s.integrate))
+            out[:, i] = (s.fermi_level, *self.coefficients(s))
         mu, sigma, seebeck, kappa, mean = (row.reshape(t.shape) for row in out)
         return TransportResult(t.copy(), n.copy(), mu, sigma, seebeck, kappa, mean)
 

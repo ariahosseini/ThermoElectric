@@ -144,6 +144,12 @@ across the paths of the electrons explains the lower conductivity in all cases. 
 the model of the silicon around the particles, so read the close agreement in the second row as support for the mechanism, not as proof.
 Microscopy that shows where the particles sit would be a direct test.
 
+## Gallium arsenide
+
+Polar and acoustic phonons in pure GaAs, parameters from the literature. The mobility at 300 K is 9200 cm²/Vs, against 8200 to 8900 measured
+(collected in [arXiv:1608.03514](https://arxiv.org/abs/1608.03514)). At 77 K the model gives about 500 000 cm²/Vs, twice the lattice mobility of 240 000 that Wolfe,
+Stillman & Lindley, J. Appl. Phys. 41, 3088 (1970), derived from measurements, because piezoelectric scattering is not included.
+
 ## Heat carried by the lattice
 
 **Bulk silicon.** Calculated from first principles, nothing fitted, with natural isotopes. Measured: handbook values for pure silicon.
@@ -207,6 +213,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Impurity mobility | Sanborn, Allen & Mahan (1992), Fig. 2, within 16 % |
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
 | Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7; average over directions equal to random orientation; long round pores against the full solution |
+| Polar optical phonons | closed formula for the rate in a parabolic band; direct integration over angles; Fröhlich mobility at low temperature; elastic limit for soft phonons; Onsager relation between the Seebeck and Peltier effects |
 | Lattice conductivity with pores | Fourier's law for large pores (exact strength of a square and a triangle); first correction by far walls, integrated over directions; random walk against the Fuchs–Sondheimer solution for films; the comparisons above |
 | Electrons and holes | charge neutrality; closed form for symmetric nondegenerate bands; one band at low temperature; the comparisons above |
 | Minority carriers at an aligned inclusion | parallel band edges; flat barrier without bending |

@@ -89,7 +89,7 @@ meet pores and inclusions of a given shape, size and barrier. It can take over t
 | [Phoebe](https://www.osti.gov/servlets/purl/1979473) (C++) | electron–phonon and phonon–phonon scattering from first principles | not described; one length for boundaries |
 | [OpenBTE](https://arxiv.org/abs/2106.02764) | heat carried by phonons through porous structures | yes, for phonons, on a mesh and for any geometry. ThermoElectric [does this](#heat-carried-by-the-lattice) for simple shapes, together with the electrons |
 
-Use AMSET or ElecTra if polar optical phonons matter: ThermoElectric does not have them yet.
+Polar optical phonons, which matter in compounds such as GaAs, are also [included](#polar-optical-phonons), and solved without assuming a relaxation time.
 
 ## Install
 
@@ -173,6 +173,7 @@ checklist to go through before you publish.
 | Band | `EllipsoidalBand`, `TabulatedBand` | nonparabolic (Kane) valleys, or a first-principles table |
 | Acoustic phonons | `AcousticPhonons` | deformation potential, optional Ravich correction |
 | Intervalley phonons | `IntervalleyPhonons` | absorption and emission, six branches for silicon |
+| Polar optical phonons | `PolarOpticalPhonons` | Fröhlich coupling with screening; the Boltzmann equation solved over all energies |
 | Ionized impurities | `IonizedImpurities` | screening by all valleys (RPA) and exact phase shifts; Born and Thomas–Fermi as options |
 | Alloy disorder | `AlloyDisorder` | Harrison–Hauser |
 | Spheres and cylinders | `SphericalInclusions`, `CylindricalInclusions` | full solution of the wave equation, any barrier or well; ellipsoidal valleys for spheres |
@@ -350,6 +351,43 @@ $$
 
 They matter in silicon from room temperature up. The constants are those of Jacoboni & Reggiani, Rev. Mod. Phys. 55, 645
 (1983).
+
+### Polar optical phonons
+
+In compounds, optical phonons displace atoms of opposite charge and set up an electric field that scatters carriers. For the phonon energy $\hbar\omega$ and the momentum
+transfer $q$, Fröhlich's matrix element is
+
+$$
+|M|^2 = \frac{e^2\hbar\omega}{2\varepsilon_0}\left(\frac{1}{\varepsilon_\infty}-\frac{1}{\varepsilon_s}\right)\frac{q^2}{(q^2+q_s^2)^2}\enspace G
+$$
+
+with the static and high-frequency dielectric constants $\varepsilon_s$ and $\varepsilon_\infty$, the screening by free carriers $q_s$, and the overlap $G$ of the wave functions in a
+nonparabolic band.
+
+These phonons change the energy of a carrier by tens of meV, but turn it only a little. It keeps much of its momentum and takes it along to another energy, so no
+relaxation time exists. `TransportModel` then solves the Boltzmann equation for all energies together (Rode's method):
+
+$$
+\frac{\ell(E)}{\tau_\text{out}(E)} - \sum_\pm \frac{\ell(E\pm\hbar\omega)}{\tau_\text{in}^\pm(E)} = v(E)
+$$
+
+Here $\ell$ is the mean free path along the field, and $1/\tau_\text{in}$ contains the cosine of the scattering angle. This happens by itself as soon as a model contains
+`PolarOpticalPhonons`, also next to pores, inclusions and impurities:
+
+```python
+gaas = te.TransportModel(te.gallium_arsenide(), [te.PolarOpticalPhonons(), te.AcousticPhonons(), te.IonizedImpurities()])
+gaas.solve(temperature=300, density=1e23).mobility * 1e4                                       # cm^2/(V s)
+gaas.with_(te.SphericalInclusions(radius=10e-9, volume_fraction=0.02, barrier=None)).solve(300, 1e23).seebeck
+```
+
+![Mobility of GaAs against temperature, and lifetimes against energy](docs/images/readme_polar_phonons.png)
+
+*Pure GaAs. The bar shows measured mobilities at 300 K, 8200 to 8900 cm²/Vs, as collected in [arXiv:1608.03514](https://arxiv.org/abs/1608.03514).*
+
+The model gives 9200 cm²/Vs at 300 K, with nothing fitted here. If every collision counted as a full loss of momentum, it would be 5200 (dashed). The right panel shows why:
+above 35 meV, electrons can emit a phonon and leave their state much faster, but the current they carry decays far more slowly.
+
+For another compound, give its `Material` a `high_frequency_dielectric_constant` and a `polar_phonon_energy` in eV.
 
 ### Alloy disorder
 

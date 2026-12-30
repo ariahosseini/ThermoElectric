@@ -48,6 +48,10 @@ class Material:
     intervalley_phonons : tuple of IntervalleyPhonon
     lattice_constant : float
         Conventional cubic cell edge, m.
+    high_frequency_dielectric_constant : float
+        Relative permittivity above the frequencies of the lattice, for polar optical phonons.
+    polar_phonon_energy : float
+        Energy of the longitudinal optical phonons, eV.
     alloy_fraction, alloy_potential : float
         Atomic fraction x and alloy scattering potential in eV.
     gap : (float, float, float)
@@ -70,6 +74,8 @@ class Material:
     alloy_potential: float | None = None
     gap: tuple[float, float, float] | None = None
     hole_dos_mass: float | None = None
+    high_frequency_dielectric_constant: float | None = None
+    polar_phonon_energy: float | None = None
 
     def __post_init__(self):
         if self.carrier not in ("n", "p"):
@@ -162,6 +168,21 @@ def silicon_germanium(x, alloy_potential=1.17, alpha=0.5):
         lattice_constant=(5.431 + 0.2 * x + 0.027 * x ** 2) * 1e-10,
         alloy_fraction=x, alloy_potential=alloy_potential, gap=None, hole_dos_mass=None,
     )
+
+
+def gallium_arsenide():
+    """n-type gallium arsenide: one valley, polar optical phonons.
+
+    Mass 0.063 m_e, optical phonons of 8.55 THz (35.4 meV), density and longitudinal sound velocity from the Ioffe semiconductor
+    database, https://www.ioffe.ru/SVA/NSM/Semicond/GaAs/. Dielectric constants 12.9 and 10.89 (the infrared refractive index
+    squared). Nonparabolicity (1 - m)^2 / E_g = 0.62 1/eV (Kane). Acoustic potential 7.0 eV: Wolfe, Stillman & Lindley, J. Appl.
+    Phys. 41, 3088 (1970). Piezoelectric scattering, which counts at low temperature, is not included, nor are the L valleys,
+    which electrons reach above about 500 K.
+    """
+    return Material(
+        name="GaAs", band=EllipsoidalBand(0.063, 0.063, 1, 0.62), dielectric_constant=12.9, mass_density=5317.0,
+        sound_velocity=5.24e3, acoustic_deformation_potential=7.0, lattice_constant=5.65e-10, gap=(1.519, 5.405e-4, 204.0),
+        high_frequency_dielectric_constant=10.89, polar_phonon_energy=0.0354)
 
 
 def silicon_carbide():

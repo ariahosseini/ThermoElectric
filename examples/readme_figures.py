@@ -504,6 +504,37 @@ def two_bands():
     save(fig, "two_bands")
 
 
+def polar_phonons():
+    """GaAs: mobility from the full solution and from the rate out alone, and lifetimes against energy."""
+    class OutOnly(te.PolarOpticalPhonons):
+        def transfers(self, state):
+            return ()
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    material, t = te.gallium_arsenide(), np.linspace(150, 500, 15)
+    full, out = (te.TransportModel(material, [m, te.AcousticPhonons()]) for m in (te.PolarOpticalPhonons(), OutOnly()))
+    x, y = full.solve(t, 1e20), out.solve(t, 1e20)
+    a.semilogy(t, x.mobility * 1e4, color=BLUE, label="Boltzmann equation solved over all energies")
+    a.semilogy(t, y.mobility * 1e4, color=ORANGE, ls="--", label="every collision counted as a full loss")
+    a.errorbar([300], [8550], [350], color=INK, capsize=4, lw=2, label="measured")
+    a.set(xlabel="Temperature (K)", ylabel="Mobility (cm$^2$ V$^{-1}$ s$^{-1}$)", title="Pure GaAs")
+    a.set_yticks([2000, 5000, 10000, 20000, 50000], ["2000", "5000", "10000", "20000", "50000"])
+    a.minorticks_off()
+    a.legend(fontsize=9)
+    print("GaAs 300 K: full, out only", [round(float(m.solve(300, 1e20).mobility * 1e4)) for m in (full, out)])
+    s = full.state(300, 1e20)
+    keep = (s.energy > 1e-4) & (s.energy < 0.2)
+    for model, color, ls, label in ((full, BLUE, "-", "loss of current"), (out, ORANGE, "--", "time between collisions")):
+        b.semilogy(1000 * s.energy[keep], 1e15 * model.lifetime(s)[keep], color=color, ls=ls, label=label)
+    b.axvline(1000 * material.polar_phonon_energy, color="#777777", lw=1, ls=":")
+    b.annotate("phonon energy", (1000 * material.polar_phonon_energy, 700), xytext=(5, 0), textcoords="offset points", fontsize=9)
+    b.set(xlabel="Electron energy (meV)", ylabel="Lifetime (fs)", title="GaAs at 300 K")
+    b.set_yticks([100, 200, 300, 500, 700], ["100", "200", "300", "500", "700"])
+    b.minorticks_off()
+    b.legend(fontsize=9, loc="upper right")
+    save(fig, "polar_phonons")
+
+
 def lattice():
     """Lattice thermal conductivity of silicon with spherical pores, and what they do to ZT."""
     fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
@@ -570,5 +601,5 @@ def lorenz():
 
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
-                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands, lattice):
+                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands, lattice, polar_phonons):
         draw()

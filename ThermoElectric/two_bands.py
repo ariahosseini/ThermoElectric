@@ -21,7 +21,7 @@ from scipy.optimize import brentq
 from .carriers import carrier_density, carrier_state
 from .constants import K_B
 from .scattering.inclusions import SphericalInclusions
-from .transport import TransportModel, TransportResult, coefficients
+from .transport import TransportModel, TransportResult
 
 
 @dataclass(frozen=True)
@@ -159,9 +159,8 @@ class TwoBandModel:
         t, doping = np.broadcast_arrays(np.asarray(temperature, float), np.asarray(net_doping, float))
         out = np.empty((2, 6, t.size))
         for i, (ti, di) in enumerate(zip(t.ravel(), doping.ravel())):
-            for band, (model, s, sign) in enumerate(zip((self.electrons, self.holes), self.states(ti, di), (-1, 1))):
-                out[band, :, i] = (s.density, s.fermi_level,
-                                   *coefficients(s.energy, model.kernel(s), s.fermi_level, ti, sign, s.integrate))
+            for band, (model, s) in enumerate(zip((self.electrons, self.holes), self.states(ti, di))):
+                out[band, :, i] = (s.density, s.fermi_level, *model.coefficients(s))
         both = [TransportResult(t.copy(), *(row.reshape(t.shape) for row in part)) for part in out]
         return TwoBandResult(*both, doping.copy(), np.vectorize(self.gap, otypes=[float])(t))
 

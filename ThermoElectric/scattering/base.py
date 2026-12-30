@@ -7,12 +7,20 @@ class Mechanism:
 
     ``state`` is a :class:`~ThermoElectric.carriers.CarrierState`. ``rate`` returns the momentum-relaxation rate in
     1/s on ``state.energy``. Rates of several mechanisms are added at each energy (Matthiessen's rule).
+
+    Scattering that changes the energy *and* prefers some directions has no such rate, because a carrier takes part of its
+    momentum along to another energy. Such a mechanism returns the rate at which carriers leave a state from ``rate``, and
+    what they take along from ``transfers``.
     """
 
     name = "mechanism"
 
     def rate(self, state):
         raise NotImplementedError
+
+    def transfers(self, state):
+        """Pairs (energy shift in eV, rate in 1/s times the mean cosine of the angle), one for each final energy. Usually none."""
+        return ()
 
     def lifetime(self, state):
         """Momentum-relaxation time in s."""

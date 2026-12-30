@@ -4,6 +4,8 @@
 
 ### Added
 
+- `PolarOpticalPhonons`: Fröhlich scattering with screening and nonparabolic bands. These phonons have no relaxation time, so
+  `TransportModel` solves the Boltzmann equation over all energies when a mechanism defines `transfers`. `gallium_arsenide` is ready to use.
 - `PorousLattice`: lattice thermal conductivity of a crystal with pores of the shapes that also scatter electrons, and of films with holes,
   from a closed formula or from a random walk of phonons that solves the Boltzmann equation for a periodic array.
 - `PhononSpectrum`, `silicon_phonons` and `silicon_germanium_phonons`: how much heat each phonon mean free path carries, from first

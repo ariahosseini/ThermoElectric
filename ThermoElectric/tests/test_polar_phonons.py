@@ -1,0 +1,118 @@
+"""Polar optical phonons, and the Boltzmann equation solved over all energies."""
+import numpy as np
+import pytest
+
+import ThermoElectric as te
+from ThermoElectric.constants import EPS_0, HBAR_J, K_B, M_E, Q
+
+GAAS = te.gallium_arsenide()
+PARABOLIC = GAAS.with_(band=te.EllipsoidalBand(0.063, 0.063))
+MASS = 0.063 * M_E
+UNSCREENED = te.PolarOpticalPhonons(screening=False)
+
+
+def contrast(material=PARABOLIC):
+    return 1 / material.high_frequency_dielectric_constant - 1 / material.dielectric_constant
+
+
+def test_rate_against_the_closed_formula():
+    """Parabolic band, empty final states, no screening: Lundstrom, Fundamentals of Carrier Transport, Sec. 2.7."""
+    s = te.carrier_state(PARABOLIC, 300.0, 1e18)
+    e, w = s.energy[50:], PARABOLIC.polar_phonon_energy
+    quanta = 1 / np.expm1(w / (K_B * 300))
+    front = Q ** 2 * (w * Q / HBAR_J) * contrast() / (2 * np.pi * EPS_0 * HBAR_J * np.sqrt(2 * e * Q / MASS))
+    emission = np.arcsinh(np.sqrt(np.maximum(e / w - 1, 0)))
+    exact = front * (quanta * np.arcsinh(np.sqrt(e / w)) + (quanta + 1) * emission)
+    away = np.abs(e / w - 1) > 0.01
+    assert UNSCREENED.rate(s)[50:][away] == pytest.approx(exact[away], rel=2e-3)
+
+
+def test_angles_against_direct_integration():
+    """Nonparabolic band with screening: average over the cosine itself."""
+    s = te.carrier_state(GAAS, 300.0, 5e23)
+    band, w = GAAS.band, GAAS.polar_phonon_energy
+    (_, out, along), _ = te.PolarOpticalPhonons()._channels(s)
+    screened = te.screening_length(band, 10.89, 5e23, 300.0) ** -2
+    x, weight = np.polynomial.legendre.leggauss(4000)
+    for i in (300, 900, 1500):
+        e, f = s.energy[i], s.energy[i] + w
+        k, k2, a = band.wavevector(e), band.wavevector(f), band.alpha
+        q2 = k ** 2 + k2 ** 2 - 2 * k * k2 * x
+        overlap = (np.sqrt((1 + a * e) * (1 + a * f)) + a * np.sqrt(e * f) * x) ** 2 / ((1 + 2 * a * e) * (1 + 2 * a * f))
+        angular = weight / 2 * overlap * q2 / (q2 + screened) ** 2
+        empty = (1 + np.exp((s.fermi_level - e) / (K_B * 300))) / (1 + np.exp((s.fermi_level - f) / (K_B * 300)))
+        front = 2 * np.pi / HBAR_J * Q ** 2 * w * contrast() / (2 * EPS_0) / np.expm1(w / (K_B * 300)) * band.dos_per_valley(f)
+        assert out[i] == pytest.approx(front * empty * angular.sum(), rel=1e-3)
+        assert along[i] == pytest.approx(front * empty * (angular * x).sum(), rel=1e-3)
+
+
+def test_low_temperature_mobility():
+    """Far below the phonon energy, 1/tau = 2 alpha omega N with the Frohlich constant alpha."""
+    omega = PARABOLIC.polar_phonon_energy * Q / HBAR_J
+    coupling = Q ** 2 / (4 * np.pi * EPS_0 * HBAR_J) * contrast() * np.sqrt(MASS / (2 * HBAR_J * omega))
+    assert coupling == pytest.approx(0.0704, abs=1e-3)
+    t = np.array([10.0, 20.0])
+    exact = Q / MASS * np.expm1(PARABOLIC.polar_phonon_energy / (K_B * t)) / (2 * coupling * omega)
+    ratio = te.TransportModel(PARABOLIC, UNSCREENED).solve(t, 1e14).mobility / exact
+    assert abs(ratio[0] - 1) < abs(ratio[1] - 1) < 0.1
+
+
+def test_soft_phonons_scatter_elastically():
+    """For a phonon energy far below k_B T the lifetime grows as the square root of the energy."""
+    soft = PARABOLIC.with_(polar_phonon_energy=1e-4)
+    r = te.TransportModel(soft, UNSCREENED).solve(300.0, 1e20)
+    kt = K_B * 300 * Q
+    k2 = 2 * MASS * kt / HBAR_J ** 2                                                 # at the energy k_B T
+    states = MASS * np.sqrt(k2) / (2 * np.pi ** 2 * HBAR_J ** 2)                     # one spin, 1/(J m^3)
+    # absorption and emission, with (1 - cos) / q^2 = 1 / (2 k^2) at every angle
+    rate = 2 * (2 * np.pi / HBAR_J) * Q ** 2 * contrast() / (2 * EPS_0) * kt * states / (2 * k2)
+    average = 8 / (3 * np.sqrt(np.pi))                                               # of sqrt(E / k_B T), as mobility needs it
+    assert r.mobility == pytest.approx(Q / MASS / rate * average, rel=0.01)
+    assert r.seebeck == pytest.approx(-(3 * K_B - r.fermi_level / 300), rel=0.003)
+    assert r.lorenz == pytest.approx(3 * K_B ** 2, rel=0.01)
+
+
+@pytest.mark.parametrize("density", [1e21, 1e24])
+def test_the_two_drives_obey_onsager(density):
+    """The heat that a field drives equals the current that a temperature gradient drives."""
+    model = te.TransportModel(GAAS, [te.PolarOpticalPhonons(), te.AcousticPhonons()])
+    s = model.state(400.0, density)
+    excess = s.energy - s.fermi_level
+    field, heat = model._respond(s, model._transfers(s), excess)
+    base = s.dos * s.velocity ** 2 * s.window
+    assert s.integrate(base * field * excess) == pytest.approx(s.integrate(base * heat), rel=2e-3)
+
+
+def test_gallium_arsenide_against_measurements():
+    """Measured at 300 K: 8200 to 8900 cm^2/Vs, as collected in arXiv:1608.03514."""
+    r = te.TransportModel(GAAS, [te.PolarOpticalPhonons(), te.AcousticPhonons()]).solve(300.0, 1e20)
+    assert 8200 < r.mobility * 1e4 < 9500
+
+
+def test_strong_elastic_scattering_takes_over():
+    pores = te.ConstantLifetime(1e-16)
+    mixed = te.TransportModel(GAAS, [te.PolarOpticalPhonons(), pores]).solve(300.0, 1e24)
+    alone = te.TransportModel(GAAS, pores).solve(300.0, 1e24)
+    for name in ("conductivity", "seebeck", "thermal_conductivity"):
+        assert getattr(mixed, name) == pytest.approx(getattr(alone, name), rel=2e-3)
+
+
+def test_screening_matters_only_with_many_carriers():
+    def ratio(n):
+        return te.TransportModel(GAAS, te.PolarOpticalPhonons()).solve(300.0, n).mobility / te.TransportModel(
+            GAAS, UNSCREENED).solve(300.0, n).mobility
+    assert ratio(1e19) == pytest.approx(1, abs=1e-3)
+    assert ratio(1e24) > 1.3
+
+
+def test_two_bands_and_missing_parameters():
+    holes = GAAS.with_(carrier="p", band=te.EllipsoidalBand(0.5, 0.5))
+    rates = [te.PolarOpticalPhonons(), te.AcousticPhonons()]
+    both = te.TwoBandModel(te.TransportModel(GAAS, rates), te.TransportModel(holes, rates)).solve(300.0, 1e23)
+    one = te.TransportModel(GAAS, rates).solve(300.0, 1e23)
+    assert both.conductivity == pytest.approx(one.conductivity)
+    assert both.thermal_conductivity == pytest.approx(one.thermal_conductivity)
+    with pytest.raises(ValueError, match="high_frequency_dielectric_constant"):
+        te.TransportModel(te.silicon(), te.PolarOpticalPhonons()).solve(300.0, 1e24)
+    with pytest.raises(ValueError, match="static"):
+        te.TransportModel(GAAS.with_(high_frequency_dielectric_constant=20.0), te.PolarOpticalPhonons()).solve(300.0, 1e24)

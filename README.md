@@ -7,7 +7,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.3355782.svg)](https://doi.org/10.5281/zenodo.3355782)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Electron transport in bulk and nanostructured thermoelectric materials.
+Transport of electrons and heat in bulk and nanostructured thermoelectric materials.
 
 Give it a material, a carrier density and a list of scattering mechanisms. It solves the Boltzmann transport equation in
 the relaxation-time approximation and returns the conductivity, Seebeck coefficient, power factor, electronic thermal
@@ -16,6 +16,7 @@ conductivity, Lorenz number and mobility. You can use it to
 - interpret your own measurements, with a [notebook made to be adapted](ElectronTransport.ipynb),
 - find the best doping and the most that energy filtering could add,
 - study how pores, inclusions, grain boundaries and alloying change transport,
+- calculate how much heat the lattice still carries around the same pores, and so $ZT$,
 - solve electrons and holes together, and find out what inclusions that stop only the minority carriers would bring,
 - calculate the barrier that an inclusion forms once the Fermi levels line up (Poisson's equation),
 - compute scattering by inclusions on ellipsoidal energy surfaces, as in silicon, or on the energy surfaces of a
@@ -86,7 +87,7 @@ meet pores and inclusions of a given shape, size and barrier. It can take over t
 | [ElecTra](https://arxiv.org/abs/2208.00745) (MATLAB) | full bands with phonon, impurity and alloy scattering | not described |
 | [LanTraP](https://arxiv.org/abs/1806.08888) (MATLAB) | full bands with a constant mean free path or a rate that follows the density of states | not described |
 | [Phoebe](https://www.osti.gov/servlets/purl/1979473) (C++) | electron–phonon and phonon–phonon scattering from first principles | not described; one length for boundaries |
-| [OpenBTE](https://arxiv.org/abs/2106.02764) | heat carried by phonons through porous structures | yes, for phonons; use it for the lattice thermal conductivity |
+| [OpenBTE](https://arxiv.org/abs/2106.02764) | heat carried by phonons through porous structures | yes, for phonons, on a mesh and for any geometry. ThermoElectric [does this](#heat-carried-by-the-lattice) for simple shapes, together with the electrons |
 
 Use AMSET or ElecTra if polar optical phonons matter: ThermoElectric does not have them yet.
 
@@ -182,6 +183,7 @@ checklist to go through before you publish.
 | Electrons and holes | `TwoBandModel`, `two_band_silicon` | charge neutrality at a given doping, bipolar heat, a separate barrier for each carrier |
 | Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
 | Grain boundaries | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
+| Lattice thermal conductivity | `PorousLattice`, `silicon_phonons`, `silicon_germanium_phonons` | first-principles phonons; closed formula or random walk around pores and through films |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
 | Energy filtering | `ideal_filtering`, `best_threshold`, `PhenomenologicalFilter` | upper bound, or a constant extra rate |
 | Fitting | `fit_conductivity` | fits the conductivity only, so the Seebeck coefficient stays a prediction |
@@ -832,7 +834,51 @@ V² K⁻² in a metal. Other mechanisms can move it outside this range.
 
 At 300 K, the model gives 1.82 × 10⁻⁸ V² K⁻² at 10¹⁹ cm⁻³ and 2.28 × 10⁻⁸ at 10²¹. The electronic thermal conductivity is 0.9 W m⁻¹ K⁻¹
 at 10²⁰ cm⁻³, small against the lattice part of bulk silicon. In a nanostructure with a low lattice thermal conductivity, or at
-higher doping, it counts. The package does not calculate the lattice part; enter it in `result.zt(...)`.
+higher doping, it counts. The next section calculates the lattice part.
+
+### Heat carried by the lattice
+
+Phonons carry most of the heat in a semiconductor. Pores are useful because many phonons fly much farther between collisions than electrons do: in
+silicon at 300 K, half of the heat is carried by phonons with a mean free path $\Lambda$ above 0.5 µm. If $K(\Lambda)$ is the part of the
+conductivity that each mean free path carries, pores leave
+
+$$
+\kappa_l = \sum_\Lambda K(\Lambda)\thinspace\frac{f}{1+\Lambda/L_b}, \qquad
+\frac{1}{L_b} = \frac{1}{V}\sum_\text{walls} A\left(\frac{3}{16}+\frac{25}{48}\thinspace n^2\right)
+$$
+
+Here $f$ is the factor for the lost volume from above, $V$ the volume of the solid, $A$ the area of a wall, and $n$ the component of its normal along the heat flow. The
+formula has no free parameter and holds for any shape. It assumes rough walls that send phonons back in random directions with the
+same frequency. For rough walls that face all directions, $L_b=\tfrac{36}{13}V/A$.
+
+`PorousLattice` takes the shapes and dimensions that `OrientedInclusions` takes for electrons, and films with holes:
+
+```python
+pores = te.PorousLattice("sphere", dimensions=(4e-9,), porosity=0.05)
+phonons = te.silicon_phonons(temperature=800)                           # or te.silicon_germanium_phonons(800).with_grains(100e-9)
+kappa = pores.conductivity(phonons)                                     # W/(m K)
+
+electrons = te.bulk_silicon_model().with_(te.SphericalInclusions(4e-9, 0.05, barrier=4.05))
+electrons.solve(800, 1.2e26).zt(kappa / pores.diffusive_factor[0])      # the lost volume lowers sigma by the same factor
+```
+
+The formula treats every pore on its own. `pores.walk(phonons)` tests this for your geometry: it follows phonons from collision to collision through a
+periodic array of pores, which solves the Boltzmann equation for that array without a mesh. For a film, add `thickness`; its faces are walls too.
+
+![Lattice thermal conductivity of porous silicon against temperature, and the change of ZT against the pore radius](docs/images/readme_lattice.png)
+
+*Phonons from first principles, nothing fitted. Circles: handbook values for pure silicon. Squares: random walk. Right: spherical pores with a barrier of
+4.05 eV for the electrons, at the best doping of each curve.*
+
+- **Small pores pay off most.** At 800 K and 5 % porosity, pores of 1.5 nm radius lower the lattice conductivity to 26 % and the power factor to 79 %. The best $ZT$ is
+  then 2.9 times that of silicon without pores, which is only 0.1. With pores of 60 nm radius, it is 1.4 times.
+- **Read the gain as an upper estimate.** The dopants themselves scatter phonons, which is not included. Doped silicon conducts less heat to begin with, so
+  pores have less to gain. The same holds for grains: include them with `with_grains`.
+- **The formula is accurate for few pores.** At 5 % porosity it agrees with the random walk within about 5 % for spheres, cubes and round pores, and 12 % for long pores with
+  flat sides. Closer pores shade each other, so use `walk` above about 10 %.
+
+`te.PhononSpectrum.from_phono3py` reads the phonons of any other material from [phono3py](https://doi.org/10.1103/PhysRevB.91.094306). The
+[comparison with measurements](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#heat-carried-by-the-lattice) covers bulk silicon, films with holes and silicon-germanium.
 
 <!-- theory-end -->
 
@@ -846,6 +892,7 @@ higher doping, it counts. The package does not calculate the lattice part; enter
 | P-doped nanocrystalline silicon, 320–1200 K, nothing fitted | Seebeck coefficient within 11 %; conductivity 2.2 to 2.6 times too high, as the model describes a crystal without grain boundaries or other defects |
 | The same with one parameter fitted to the conductivity | rms error 11 % for the conductivity (fitted) and 15 % for the Seebeck coefficient (predicted) |
 | Si₀.₇Ge₀.₃ at three doping levels, one alloy potential fitted | rms error 10 % for 15 conductivities; Seebeck coefficients predicted within 8 % |
+| Lattice conductivity of pure silicon, 400–1200 K, nothing fitted | within 4 % up to 600 K, 8 % too high at 800 K and 17 % at 1200 K |
 | Limiting cases with a known answer | agree; checked by the test suite |
 
 [Validation](docs/validation.md) has more figures and details, and [Limits](docs/limits.md) says when not to trust the model.

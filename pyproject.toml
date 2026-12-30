@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ThermoElectric"
-description = "Electron transport in bulk and nanostructured thermoelectric materials"
+description = "Transport of electrons and heat in bulk and nanostructured thermoelectric materials"
 readme = "docs/pypi.md"        # PyPI shows neither equations nor relative images
 authors = [{ name = "S. Aria Hosseini" }]
 license = "MIT"
@@ -24,6 +24,7 @@ classifiers = [
 notebook = ["matplotlib>=3.8", "jupyter"]
 test = ["pytest>=8", "ruff>=0.6"]
 boltztrap = ["BoltzTraP2>=26.11; python_version >= '3.12'"]
+phonons = ["h5py"]             # to read files of phono3py
 docs = ["sphinx>=7", "furo", "myst-parser>=3"]
 
 [project.urls]

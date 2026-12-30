@@ -4,6 +4,10 @@
 
 ### Added
 
+- `PorousLattice`: lattice thermal conductivity of a crystal with pores of the shapes that also scatter electrons, and of films with holes,
+  from a closed formula or from a random walk of phonons that solves the Boltzmann equation for a periodic array.
+- `PhononSpectrum`, `silicon_phonons` and `silicon_germanium_phonons`: how much heat each phonon mean free path carries, from first
+  principles. `PhononSpectrum.from_phono3py` reads other materials (`pip install "ThermoElectric[phonons]"`).
 - `TwoBandModel`: electrons and holes at a given net doping, with the Fermi level from charge neutrality, the bipolar thermal
   conductivity, and dopants that are screened by both kinds of carriers. `two_band_silicon` and `silicon_holes` are ready to use.
 - Inclusions with a separate barrier for each carrier: `TwoBandModel.with_spheres`, and `AlignedInclusions.for_minority` with the bands

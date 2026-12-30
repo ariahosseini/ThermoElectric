@@ -144,6 +144,57 @@ across the paths of the electrons explains the lower conductivity in all cases. 
 the model of the silicon around the particles, so read the close agreement in the second row as support for the mechanism, not as proof.
 Microscopy that shows where the particles sit would be a direct test.
 
+## Heat carried by the lattice
+
+**Bulk silicon.** Calculated from first principles, nothing fitted, with natural isotopes. Measured: handbook values for pure silicon.
+
+| Temperature (K) | Calculated (W/(m K)) | Measured |
+|---|---|---|
+| 300 | 134 | 143–148 |
+| 400 | 95 | 98.9 |
+| 600 | 61 | 61.9 |
+| 800 | 46 | 42.2 |
+| 1000 | 36 | 31.2 |
+| 1200 | 30 | 25.7 |
+
+Scattering of four phonons, which matters in hot silicon, is not included.
+
+**Porous silicon and films at 300 K.** Rough, elastic walls. "Walk" is the random walk through a periodic array, with its standard error.
+
+| Structure | Formula | Walk | Published |
+|---|---|---|---|
+| spheres of 4 nm radius, 5 % | 30 | 31 ± 1 | as low as about 30 W/(m K), [arXiv:2008.05107](https://arxiv.org/abs/2008.05107) |
+| film of 250 nm, closed | 69 | 69 ± 2 | measured: lower than the bulk by nearly a factor of two, [arXiv:1912.06211](https://arxiv.org/abs/1912.06211) |
+| the same film, holes of 280 nm at 400 nm | 21; 2.8 times below Fourier's law | 21; 2.8 times below | measured: a factor of 3 below Fourier's law |
+| long round pores, 25 %, 10 nm apart | 5.5 | 6.2 ± 0.2 | calculated: about 5, [arXiv:1312.7849](https://arxiv.org/abs/1312.7849) |
+| film of 22 nm, holes 34 nm apart, 17 % | 12.6 | 12 | calculated: about 8; measured: about 2.9, both in arXiv:1312.7849 |
+
+The last row shows a limit. Models that treat phonons as particles give several times the conductivity measured in the finest meshes. Damaged
+or amorphous walls are one proposed reason.
+
+**Grains in Si₀.₈Ge₀.₂.** Share of the lattice conductivity of the single crystal that is left, against Hosseini et al.,
+[Nanomaterials 11, 2591 (2021)](https://doi.org/10.3390/nano11102591), who used other force constants:
+
+| Grain size | Temperature | ThermoElectric | Paper |
+|---|---|---|---|
+| 200 nm | 300 K | 21 % | about 25 % |
+| 200 nm | 1100 K | 38 % | about 40 % |
+| 20 nm | 300 K | 9.9 % | below about 10 % |
+| 20 nm | 1100 K | 20 % | below about 20 % |
+
+**Shape of the pores.** Hosseini et al., [arXiv:2105.10613](https://arxiv.org/abs/2105.10613), describe long pores by a characteristic length $L_c$ over the
+spacing and the factor $S(0)$ of Fourier's law, which they fit to solutions of the Boltzmann equation. The formula used here has the same form, and
+gives both numbers directly from the shape. Walls are thermal, as in that work.
+
+| Pore, porosity | $L_c$ over spacing: formula | paper | $S(0)$: Fourier's law on a grid | paper |
+|---|---|---|---|---|
+| round, 5 % | 4.26 | 3.92 | 0.905 | 0.90 |
+| round, 25 % | 1.50 | 1.82 | 0.60 | 0.59 |
+| square, 5 % | 3.78 | 3.22 | 0.90 | 0.90 |
+| square, 25 % | 1.33 | 1.58 | 0.58 | 0.56 |
+| triangle, 5 % | 3.31 | 2.74 | 0.88 | 0.90 |
+| triangle, 25 % | 1.17 | 1.14 | 0.52 | 0.51 |
+
 ## Limiting cases in the test suite
 
 | Quantity | Compared with |
@@ -156,6 +207,7 @@ Microscopy that shows where the particles sit would be a direct test.
 | Impurity mobility | Sanborn, Allen & Mahan (1992), Fig. 2, within 16 % |
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
 | Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7; average over directions equal to random orientation; long round pores against the full solution |
+| Lattice conductivity with pores | Fourier's law for large pores (exact strength of a square and a triangle); first correction by far walls, integrated over directions; random walk against the Fuchs–Sondheimer solution for films; the comparisons above |
 | Electrons and holes | charge neutrality; closed form for symmetric nondegenerate bands; one band at low temperature; the comparisons above |
 | Minority carriers at an aligned inclusion | parallel band edges; flat barrier without bending |
 | Bands around an inclusion, and scattering by them | the checks above |

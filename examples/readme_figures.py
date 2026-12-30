@@ -504,6 +504,54 @@ def two_bands():
     save(fig, "two_bands")
 
 
+def lattice():
+    """Lattice thermal conductivity of silicon with spherical pores, and what they do to ZT."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    t = np.linspace(300, 1200, 19)
+    bulk = [te.silicon_phonons(x) for x in t]
+    a.semilogy(t, [s.total for s in bulk], color=INK, label="no pores")
+    a.semilogy([400, 600, 800, 1000, 1200], [98.9, 61.9, 42.2, 31.2, 25.7], "o", ms=6, mfc="white", mec=INK,
+               label="no pores, measured")
+    for radius, color in ((20e-9, BLUE), (4e-9, ORANGE)):
+        pores = te.PorousLattice("sphere", (radius,), 0.05)
+        a.semilogy(t, [pores.conductivity(s) for s in bulk], color=color, label=f"5 % pores of {radius * 1e9:.0f} nm radius")
+        few = np.array([300, 600, 900, 1200])
+        walks = [pores.walk(te.silicon_phonons(x), walkers=16000) for x in few]
+        mean, error = [w[0].mean() for w in walks], [w[1].mean() / np.sqrt(3) for w in walks]
+        a.errorbar(few, mean, error, fmt="s", ms=5, color=color, mfc="white")
+        print(f"{radius * 1e9:.0f} nm: walk at 300..1200 K", np.round(mean, 1), "+-", np.round(error, 1), "formula",
+              [round(pores.conductivity(te.silicon_phonons(x)), 1) for x in few])
+    a.plot([], [], "s", ms=5, color="#777777", mfc="white", label="random walk")
+    a.set(xlabel="Temperature (K)", ylabel="Lattice thermal conductivity (W m$^{-1}$ K$^{-1}$)", title="Undoped silicon",
+          ylim=(8, 300))
+    a.legend(fontsize=9, ncol=2)
+
+    temperature, density, radius = 800, np.geomspace(2e25, 6e26, 25), np.geomspace(1.5e-9, 60e-9, 14)
+    model, phonons = te.bulk_silicon_model(), te.silicon_phonons(temperature)
+    plain = model.solve(temperature, density)
+    best = plain.zt(phonons.total).max()
+    curves = []
+    for r in radius:
+        pores = te.PorousLattice("sphere", (r,), 0.05)
+        left = pores.diffusive_factor[0]
+        porous = model.with_(te.SphericalInclusions(r, 0.05, 4.05)).solve(temperature, density)
+        kappa = pores.conductivity(phonons)
+        curves.append([kappa / phonons.total, left * porous.power_factor.max() / plain.power_factor.max(),
+                       porous.zt(kappa / left).max() / best])
+    curves = np.array(curves)
+    for column, color, label in ((2, INK, "best $ZT$"), (1, BLUE, "highest power factor"),
+                                 (0, ORANGE, "lattice thermal conductivity")):
+        b.semilogx(radius * 1e9, curves[:, column], color=color, label=label)
+        print(label, "at", (radius[[0, 5, 13]] * 1e9).round(1), "nm", curves[[0, 5, 13], column].round(2))
+    print("best ZT without pores", best.round(3))
+    b.axhline(1, color="#777777", lw=0.8)
+    b.set(xlabel="Pore radius (nm)", ylabel="Relative to silicon without pores", title="5 % porosity, 800 K", ylim=(0, None))
+    b.set_xticks([2, 5, 10, 20, 50], ["2", "5", "10", "20", "50"])
+    b.set_xticks([], minor=True)
+    b.legend(fontsize=9)
+    save(fig, "lattice")
+
+
 def lorenz():
     fig, ax = plt.subplots(figsize=(6.2, 3.9))
     n = np.logspace(24, 27, 31)
@@ -522,5 +570,5 @@ def lorenz():
 
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
-                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands):
+                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands, lattice):
         draw()

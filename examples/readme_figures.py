@@ -434,6 +434,38 @@ def long_pores():
     save(fig, "long_pores")
 
 
+def full_band():
+    """Silicon with its full band: the density of states, and scattering by weak inclusions."""
+    a, points = 5.43e-10, 40
+    cell = a / 2 * np.array([[0, 1, 1], [1, 0, 1], [1, 1, 0]])
+    full = te.FullBand.from_function(te.silicon_pseudopotential, cell, gap_energy=10.9, mesh=(points,) * 3, energy_max=0.6)
+    valleys = te.EllipsoidalBand(0.87, 0.185, 6, 0.5)                               # the masses of the same calculation
+    size = ("sphere", (4e-9,), 0.05, 0.015)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    e = np.linspace(0.002, 0.45, 300)
+    left.plot(e, valleys.dos(e) / 1e27, color=ORANGE, ls="--", label="six ellipsoids")
+    left.plot(e, full.dos(e) / 1e27, color=BLUE, label="full band")
+    left.axvline(0.13, color="#777777", lw=1.2, ls=":")
+    left.text(0.137, 0.35, "valleys meet at X", fontsize=9)
+    left.set(xlabel="Electron energy (eV)", ylabel="Density of states (10$^{21}$ eV$^{-1}$ cm$^{-3}$)", xlim=(0, 0.45),
+             ylim=(0, None), title="States")
+    left.legend(fontsize=9, loc="upper left")
+    s, simple = (te.carrier_state(te.silicon().with_(band=b), 300, 1e26) for b in (full, valleys))
+    curves = [("six ellipsoids", simple, te.BornInclusions(*size), ORANGE, "--"),
+              ("full band, overlap = 1", s, te.SurfaceInclusions(*size), "#8fc1f5", "-"),
+              ("full band", s, te.SurfaceInclusions(*size, overlap=te.silicon_overlap), BLUE, "-")]
+    for label, state, inclusions, color, dash in curves:
+        rate = np.interp(e, state.energy, inclusions.rate(state))
+        right.semilogy(e, rate / 1e12, color=color, ls=dash, label=label)
+        print(label, "rate at 0.05, 0.1, 0.2, 0.3, 0.4 eV (1/ps)", np.interp([0.05, 0.1, 0.2, 0.3, 0.4], e, rate / 1e12).round(3))
+    right.axvline(0.13, color="#777777", lw=1.2, ls=":")
+    right.set(xlabel="Electron energy (eV)", ylabel="Scattering rate (ps$^{-1}$)", xlim=(0, 0.45), ylim=(0.01, 2),
+              title="5 % spheres, 4 nm radius, 0.015 eV barrier")
+    right.legend(fontsize=9)
+    fig.suptitle("Silicon conduction band")
+    save(fig, "full_band")
+
+
 def lorenz():
     fig, ax = plt.subplots(figsize=(6.2, 3.9))
     n = np.logspace(24, 27, 31)
@@ -452,5 +484,5 @@ def lorenz():
 
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
-                 valley, sic_filtering, inclusion_map, filtering, lorenz):
+                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band):
         draw()

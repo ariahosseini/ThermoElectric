@@ -17,12 +17,13 @@ conductivity, Lorenz number and mobility. You can use it to
 - find the best doping and the most that energy filtering could add,
 - study how pores, inclusions, grain boundaries and alloying change transport,
 - calculate the barrier that an inclusion forms once the Fermi levels line up (Poisson's equation),
-- compute scattering by inclusions on ellipsoidal energy surfaces, as in silicon,
+- compute scattering by inclusions on ellipsoidal energy surfaces, as in silicon, or on the energy surfaces of a
+  first-principles calculation,
 - add a scattering mechanism of your own in a few lines.
 
 Silicon and silicon-germanium are ready to use, and any material with a nonparabolic or tabulated band can be added.
 
-**Contents:** [Applications](#applications) · [Install](#install) · [Quick start](#quick-start) · [Your own project](#your-own-project) ·
+**Contents:** [Applications](#applications) · [Other packages](#other-packages) · [Install](#install) · [Quick start](#quick-start) · [Your own project](#your-own-project) ·
 [Models](#models) · [Theory](#theory) · [Validation](#how-well-does-it-work) · [2021 model](#reproduce-the-2021-silicon-model) ·
 [Data](#data-included) · [Citing](#citing)
 
@@ -71,6 +72,22 @@ In Si₀.₈Ge₀.₂, alloying, grain boundaries and pores act together. The sa
 ([Nanomaterials 2021](https://doi.org/10.3390/nano11102591)) studied how they combine and where the best doping then lies.
 
 <p align="center"><img src="docs/images/paper_sige.png" alt="Figure of merit of silicon-germanium with pores and grain boundaries against carrier concentration" width="520"></p>
+
+## Other packages
+
+Several good codes calculate transport in a perfect or doped crystal. ThermoElectric starts where they stop, with electrons that
+meet pores and inclusions of a given shape, size and barrier. It can take over the bands of the others.
+
+| Package | What it is best at | Pores and inclusions |
+|---|---|---|
+| [BoltzTraP2](https://arxiv.org/abs/1712.07946) | interpolates first-principles bands; constant lifetime or mean free path, or lifetimes you supply | no. ThermoElectric [uses it](#first-principles-energy-surfaces) to read VASP, Quantum Espresso, Wien2k, ABINIT and other calculations |
+| [AMSET](https://hackingmaterials.lbl.gov/amset/) | first-principles rates for acoustic, polar optical and piezoelectric phonons and ionized impurities | no; one constant mean free path |
+| [ElecTra](https://arxiv.org/abs/2208.00745) (MATLAB) | full bands with phonon, impurity and alloy scattering | not described |
+| [LanTraP](https://arxiv.org/abs/1806.08888) (MATLAB) | full bands with a constant mean free path or a rate that follows the density of states | not described |
+| [Phoebe](https://www.osti.gov/servlets/purl/1979473) (C++) | electron–phonon and phonon–phonon scattering from first principles | not described; one length for boundaries |
+| [OpenBTE](https://arxiv.org/abs/2106.02764) | heat carried by phonons through porous structures | yes, for phonons; use it for the lattice thermal conductivity |
+
+Use AMSET or ElecTra if polar optical phonons matter: ThermoElectric does not have them yet.
 
 ## Install
 
@@ -160,6 +177,7 @@ checklist to go through before you publish.
 | Inclusions of a second material | `AlignedInclusions`, `align_sphere` | barrier from Poisson's equation, then the full solution for that shape on ellipsoidal valleys |
 | Pores of other shapes | `ConvexPores` | geometric limit from the volume-to-surface ratio, ellipsoidal valleys |
 | Weak inclusions | `BornInclusions` | form factors of spheres, boxes, cylinders and prisms on ellipsoidal valleys, with a validity warning |
+| Inclusions on first-principles bands | `FullBand`, `SurfaceInclusions`, `transport_tensors` | any energy surface, from BoltzTraP2 or a table; weak barriers, or pores with rough walls; solved state by state |
 | Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
 | Grain boundaries | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
@@ -649,6 +667,54 @@ round_valley = te.SphericalInclusions(4e-9, 0.05, 0.3, valley="sphere").rate(s) 
 ```
 
 For another material, give its two masses to `EllipsoidalBand`. `AlignedInclusions` has the same `axis_rates` and `valley` options.
+
+### First-principles energy surfaces
+
+Two masses describe silicon well only near the band edge. At 0.13 eV its valleys meet at the X point, and other materials have warped or
+several bands from the start. `FullBand` takes energies on a mesh of $\mathbf k$ points and cuts the surface of each energy into pieces $j$ with
+the velocity $\mathbf v_j$ and the number of states $w_j=dS_j/(8\pi^3|\nabla_{\mathbf k}E|)$. `SurfaceInclusions` then scatters electrons between these pieces.
+The scattering is elastic, so the Boltzmann equation becomes a set of linear equations for the mean free paths $\mathbf F_j$:
+
+$$
+\mathbf v_j = \frac{\mathbf F_j}{\tau_0(E)}+\sum_k K_{jk}\thinspace w_k\thinspace(\mathbf F_j-\mathbf F_k)
+$$
+
+$\tau_0$ is the lifetime of all other mechanisms. `transport_tensors` solves these equations and returns the conductivity, the Seebeck
+coefficient and the electronic thermal conductivity as 3 × 3 tensors, so the crystal does not have to be cubic. There is no relaxation-time
+approximation for the inclusions. There are two choices for $K$:
+
+- **Weak barriers:** $K_{jk}=\frac{2\pi}{\hbar}N\thinspace|M(\mathbf k_j-\mathbf k_k)|^2$, with the matrix elements of
+  [Pores and inclusions](#pores-and-inclusions).
+- **Pores with rough walls** (`barrier=None`), larger than the wavelength: an electron that hits the wall leaves in any state that moves away from it, with a
+  probability proportional to its speed along the normal. In a spherical valley this takes 13/9 of the momentum that smooth walls take.
+
+![Density of states of silicon, and scattering rates of weak inclusions, for the full band and for six ellipsoids](docs/images/readme_full_band.png)
+
+*Silicon from an empirical pseudopotential, with the masses of the same calculation for the ellipsoids. 300 K, 10²⁰ cm⁻³.*
+
+Up to 0.1 eV, the ellipsoids give the rate within about 15 %. Above the meeting point the full band scatters twice as strongly at 0.2 eV. Between the two sides
+of a band crossing, the wave functions hardly overlap. With the overlap left out (pale line), the rate at 0.2 eV is about 40 % too high.
+
+```python
+a = 5.43e-10
+cell = a / 2 * np.array([[0, 1, 1], [1, 0, 1], [1, 1, 0]])              # vectors of the primitive cell, m
+band = te.FullBand.from_function(te.silicon_pseudopotential, cell, gap_energy=10.9, mesh=(32, 32, 32),
+                                 energy_max=0.6, levels=16)
+full = te.TransportModel(te.silicon().with_(band=band),
+                         [te.AcousticPhonons(), te.IntervalleyPhonons(), te.IonizedImpurities()])
+rough = te.SurfaceInclusions("sphere", (4e-9,), volume_fraction=0.05, barrier=None)
+te.transport_tensors(full.with_(rough), temperature=300, density=1e26).conductivity         # S/m, 3 x 3
+```
+
+For your own calculation, install [BoltzTraP2](https://gitlab.com/sousaw/BoltzTraP2) (Python 3.12 or later, `pip install "ThermoElectric[boltztrap]"`) and give the
+folder:
+
+```py
+band = te.FullBand.from_boltztrap("my_vasp_run", derivatives=True)      # derivatives need LOPTICS = .TRUE. in VASP
+```
+
+BoltzTraP2 is a separate program under the GPL. Please cite [its paper](https://doi.org/10.1016/j.cpc.2018.05.010) too. `FullBand` also takes a
+plain array of energies, for example from Wannier interpolation.
 
 ### Grain boundaries
 

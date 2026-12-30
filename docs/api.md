@@ -17,6 +17,13 @@
    :members:
 ```
 
+## First-principles bands
+
+```{eval-rst}
+.. automodule:: ThermoElectric.fullband
+   :members:
+```
+
 ## Carriers
 
 ```{eval-rst}

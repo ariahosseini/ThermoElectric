@@ -7,6 +7,13 @@
    :members:
 ```
 
+## Electrons and holes together
+
+```{eval-rst}
+.. automodule:: ThermoElectric.two_bands
+   :members:
+```
+
 ## Materials and bands
 
 ```{eval-rst}

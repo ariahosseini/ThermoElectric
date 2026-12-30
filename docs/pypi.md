@@ -33,6 +33,7 @@ model.with_(particles).solve(600, 1e26).seebeck
 - Long parallel pores and pores with a fixed orientation, for any direction of the current
 - Scattering by inclusions on ellipsoidal energy surfaces, as in silicon
 - The same on the energy surfaces of a first-principles calculation, read with BoltzTraP2
+- Electrons and holes together, and inclusions that stop only the minority carriers
 - Energy filtering: the filtering valley of low barriers, and the upper bound with its best threshold
 - Your own scattering mechanism in a few lines
 

@@ -15,7 +15,10 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | `AlignedInclusions`: band edge more than about one gap above the Fermi level | holes would collect, which are not included | keep trapped charge and acceptors below that point |
 | `AlignedInclusions`: light doping | the bending reaches far beyond the particle and overlaps with that of its neighbours | use it for heavily doped material |
 | Hall density | the Hall factor shifts it by 10 to 20 % | repeat the calculation at both ends of the range |
-| High temperature, light doping | the other band conducts too | solve both bands and use `combine_bands` |
+| High temperature, light doping | the other band conducts too | use `TwoBandModel` |
+| `TwoBandModel` | electrons and holes do not scatter each other, and heavy doping does not narrow the gap, which gives too few minority carriers above about 10¹⁸ cm⁻³ | give a measured `gap` |
+| `silicon_holes` below room temperature | the 44 meV spin–orbit splitting is left out | use it from 300 K up |
+| `for_minority`: minority carriers above 10 % of the majority | they screen too, which Poisson's equation leaves out; a warning tells you | stay at lower temperature or higher doping |
 | Mean free path near the wavelength (a few nm) | the Boltzmann equation stops being reliable | treat the result as an effective description |
 | Large volume fraction of inclusions | they no longer scatter independently | keep it to a few percent |
 | `OrientedInclusions` with `barrier=None` and pores of a few nm | the wavelength is no longer small; for long round pores of 3 nm radius the rate is 10 to 30 % too low between 0.03 and 0.3 eV | compare with `CylindricalInclusions` or `SphericalInclusions` of the same size |

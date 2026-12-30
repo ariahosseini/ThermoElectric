@@ -16,6 +16,7 @@ conductivity, Lorenz number and mobility. You can use it to
 - interpret your own measurements, with a [notebook made to be adapted](ElectronTransport.ipynb),
 - find the best doping and the most that energy filtering could add,
 - study how pores, inclusions, grain boundaries and alloying change transport,
+- solve electrons and holes together, and find out what inclusions that stop only the minority carriers would bring,
 - calculate the barrier that an inclusion forms once the Fermi levels line up (Poisson's equation),
 - compute scattering by inclusions on ellipsoidal energy surfaces, as in silicon, or on the energy surfaces of a
   first-principles calculation,
@@ -178,6 +179,7 @@ checklist to go through before you publish.
 | Pores of other shapes | `ConvexPores` | geometric limit from the volume-to-surface ratio, ellipsoidal valleys |
 | Weak inclusions | `BornInclusions` | form factors of spheres, boxes, cylinders and prisms on ellipsoidal valleys, with a validity warning |
 | Inclusions on first-principles bands | `FullBand`, `SurfaceInclusions`, `transport_tensors` | any energy surface, from BoltzTraP2 or a table; weak barriers, or pores with rough walls; solved state by state |
+| Electrons and holes | `TwoBandModel`, `two_band_silicon` | charge neutrality at a given doping, bipolar heat, a separate barrier for each carrier |
 | Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
 | Grain boundaries | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
@@ -605,6 +607,45 @@ the band to rise to the Fermi level, so they stay wells, which scatter slow elec
 gives a faint gain at all sizes. The power factor of separate particles hardly gains anywhere (0.1 % at best), since the conductivity
 falls too. The best combination depends on the material, doping and temperature, so draw this map for your own case with `inclusion_map` in
 `examples/readme_figures.py`. Treat radii near 1 nm as a guide only: such an inclusion has few atoms, and its potential has no sharp edge.
+
+### Electrons and holes, and inclusions that stop one of them
+
+When a semiconductor gets hot, electrons are lifted across the gap $E_g$ and leave holes behind. The holes push the Seebeck coefficient the other
+way, and pairs of both carry heat. Each band has its own conductivity and Seebeck coefficient, $\sigma_e$, $S_e$ and $\sigma_h$, $S_h$, and
+
+$$
+S = \frac{\sigma_eS_e+\sigma_hS_h}{\sigma_e+\sigma_h}, \qquad
+\kappa_\text{bi} = T\thinspace\frac{\sigma_e\sigma_h}{\sigma_e+\sigma_h}\thinspace(S_e-S_h)^2
+$$
+
+`TwoBandModel` takes the net doping $N_D-N_A$ and finds the Fermi level at which the crystal is neutral, $n-p=N_D-N_A$. Both kinds of carriers
+screen the dopants, which attract the majority carriers and repel the minority carriers.
+
+Both losses vanish if the minority carriers cannot move. An inclusion does this if its valence band forms a barrier for holes while its conduction
+band lines up with that of the matrix. `with_spheres` takes one barrier for each carrier:
+
+```python
+silicon = te.two_band_silicon()
+silicon.solve(temperature=1000, net_doping=1e24).bipolar_thermal_conductivity           # W/(m K)
+silicon.with_spheres(radius=3e-9, volume_fraction=0.05, conduction_barrier=0, valence_barrier=0.3).solve(1000, 1e24).seebeck
+
+# SiC in n-type silicon: the bands line up for the electrons, and the bending acts on the holes the other way round
+particles = te.AlignedInclusions(radius=4e-9, volume_fraction=0.05, inclusion=te.silicon_carbide(), offset=-0.45)
+both = silicon.with_(electrons=[particles], holes=[particles.for_minority(barrier=1.7)])
+both.solve(900, 1e25).bipolar_thermal_conductivity
+```
+
+![Conductivity of undoped silicon, and change of the power factor by inclusions that stop holes](docs/images/readme_two_bands.png)
+
+*Left: measured conductivity after Morin & Maita, Phys. Rev. 96, 28 (1954). Right: a semiconductor with masses of 1 (electrons) and 0.5 (holes), a
+Fermi level at the conduction-band edge and 10 % spheres of 3 nm radius.*
+
+- **Which carriers are stopped matters most.** In the example on the right, spheres that stop both cost 9 to 25 % of the power factor. The same spheres raise it by
+  up to 5 % if they stop holes only.
+- **Separate particles stop part of the holes.** They lower the bipolar heat by 44 % at 300 K and by 24 % at 600 K. The dashed line is the limit in which every hole has
+  to cross a barrier, as in closed films around the grains: 17 % more power factor at 600 K and 80 % less bipolar heat.
+- **The holes need a long mean free path.** In silicon at 900 to 1100 K, phonons stop them after a few nanometres anyway. Separate SiC particles (5 %, 4 nm radius) then
+  lower the bipolar heat by only 2 to 4 %.
 
 ### Scattering on ellipsoidal energy surfaces
 

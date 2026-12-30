@@ -4,13 +4,14 @@
 barrier follows from Poisson's equation (``ThermoElectric.electrostatics``) at the temperature and carrier density of the
 calculation. The scattering is then solved exactly for that shape, on the ellipsoidal valleys of the matrix.
 """
+import warnings
 from functools import lru_cache
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 from ..constants import HBAR_J, K_B, Q
-from ..electrostatics import align_sphere
+from ..electrostatics import AlignedBands, align_sphere
 from .ellipsoid import (
     ENERGY_LIMIT,
     SIZE_LIMIT,
@@ -71,10 +72,16 @@ def _curve(function, top, points):
 
 
 @lru_cache(maxsize=512)
-def _cross_sections(radius, offset, matrix, inclusion, temperature, density, doping, trapped, valley):
-    """Function that gives the cross-sections along and across the valley (m^2) against energy."""
+def _cross_sections(radius, offset, matrix, inclusion, temperature, density, doping, trapped, valley, opposite=None):
+    """Function that gives the cross-sections along and across the valley (m^2) against energy.
+
+    ``opposite`` is the band of the minority carriers, their Fermi level and their barrier at the contact.
+    """
     band = matrix.band
     bands = align_sphere(radius, offset, matrix, inclusion, temperature, density, doping, trapped)
+    if opposite is not None:
+        band, level, barrier = opposite
+        bands = mirror(bands, level, barrier)
     table = _Table(bands, band)
     top = min(ENERGY_LIMIT, getattr(band, "energy_max", np.inf))
     well = np.sqrt(2 * band.scattering_mass(0.01) * Q * np.clip(-bands.band_edge, 0, None)) / HBAR_J
@@ -91,6 +98,13 @@ def _cross_sections(radius, offset, matrix, inclusion, temperature, density, dop
     def both(e):
         return curve(e) * np.where(e > limit, spherical(e) / spherical(limit), 1.0)      # beyond the limit, keep the ratio
     return both
+
+
+def mirror(bands, fermi_level, barrier):
+    """Band edge that the opposite carriers see: the bending changes sign, and their own barrier takes the place of the offset."""
+    inside = bands.inside
+    edge = np.where(inside, barrier + bands.offset, 0.0) - bands.band_edge
+    return AlignedBands(bands.radius, barrier, fermi_level, bands.r, edge, np.full_like(edge, np.nan), -bands.rim)
 
 
 class AlignedInclusions(_InValleys):
@@ -136,5 +150,51 @@ class AlignedInclusions(_InValleys):
     def axis_rates(self, state):
         sigma = _cross_sections(self.radius, self.offset, state.material, self.inclusion, state.temperature, state.density,
                                 self.doping, self.interface_carriers, self.valley)
+        return self._rates(state, sigma)
+
+    def _rates(self, state, sigma):
         along, across = self.number * state.band.scattering_velocity(state.energy) * sigma(state.energy)
         return (along, along) if np.array_equal(along, across) else (along, across)
+
+    def for_minority(self, barrier):
+        """The same particles as the minority carriers of a :class:`~ThermoElectric.TwoBandModel` see them.
+
+        Parameters
+        ----------
+        barrier : float
+            Step of the other band at the contact, eV; positive if the inclusion is a barrier for the minority carriers. In
+            n-type material it is the valence-band edge of the matrix minus that of the inclusion.
+        """
+        return AlignedMinorityInclusions(self, barrier)
+
+
+class AlignedMinorityInclusions(AlignedInclusions):
+    """Made by :meth:`AlignedInclusions.for_minority`. The majority carriers set the bending of the bands."""
+
+    name = "aligned inclusions, minority carriers"
+
+    def __init__(self, majority, barrier):
+        super().__init__(majority.radius, majority.volume_fraction, majority.inclusion, majority.offset, majority.doping,
+                         majority.interface_carriers, majority.valley)
+        self.barrier = barrier
+
+    def _majority(self, state):
+        major = state.opposite
+        if major is None:
+            raise ValueError("minority carriers exist only in a TwoBandModel")
+        if state.density > 0.1 * major.density:
+            warnings.warn(f"at {state.temperature:g} K the minority carriers are more than 10 % of the majority; Poisson's "
+                          "equation leaves them out, so the calculated barrier is not reliable", stacklevel=5)
+        return major
+
+    def bands(self, state):
+        major = self._majority(state)
+        return mirror(align_sphere(self.radius, self.offset, major.material, self.inclusion, major.temperature, major.density,
+                                   self.doping, self.interface_carriers), state.fermi_level, self.barrier)
+
+    def axis_rates(self, state):
+        major = self._majority(state)
+        sigma = _cross_sections(self.radius, self.offset, major.material, self.inclusion, major.temperature, major.density,
+                                self.doping, self.interface_carriers, self.valley,
+                                (state.band, state.fermi_level, self.barrier))
+        return self._rates(state, sigma)

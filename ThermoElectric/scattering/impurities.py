@@ -38,9 +38,9 @@ def lindhard_ratio(q, state):
     return np.clip(state.integrate(weight * shape) / state.integrate(weight), 0, 1)
 
 
-def _ratio_spline(state):
+def _ratio_spline(states, shares):
     grid = np.concatenate([[1e-6], np.geomspace(1e-3, 400, 500)])            # 1/nm
-    return CubicSpline(grid, lindhard_ratio(grid / _NM, state))
+    return CubicSpline(grid, sum(share * lindhard_ratio(grid / _NM, s) for s, share in zip(states, shares)))
 
 
 # ------------------------------------------------------------------ exact cross-section
@@ -116,17 +116,22 @@ def transport_cross_section(k, shifts):
 
 # ------------------------------------------------------------------ cached cross-section for one carrier state
 @lru_cache(maxsize=2048)
-def _cross_section(material, temperature, density, screening, method, charge):
-    """Energies (eV), transport cross-sections (m^2) and Friedel sum (None for Born)."""
+def _cross_section(material, temperature, density, screening, method, charge, opposite=None):
+    """Energies (eV), transport cross-sections (m^2) and Friedel sum (None for Born).
+
+    ``opposite`` is the material and density of the carriers of the other band, which screen as well.
+    """
     state = carrier_state(material, temperature, density)
     band, eps = state.band, material.dielectric_constant
-    length = screening_length(band, eps, density, temperature) / _NM        # nm
+    states = [state] + ([carrier_state(opposite[0], temperature, opposite[1])] if opposite else [])
+    strength = np.array([screening_length(s.band, eps, s.density, temperature) for s in states]) ** -2.0
+    length = strength.sum() ** -0.5 / _NM                                    # nm
     top = state.energy[-1]
     energies = np.geomspace(min(2e-3, top / 50), top, _ENERGIES)
     k = band.wavevector(energies) * _NM                                      # 1/nm
     mass = band.scattering_mass(energies)
     coupling = 2 * mass * charge * Q ** 2 / (4 * np.pi * EPS_0 * eps) / HBAR_J ** 2 * _NM      # 1/nm
-    ratio = _ratio_spline(state) if screening == "rpa" else None
+    ratio = _ratio_spline(states, strength / strength.sum()) if screening == "rpa" else None
 
     # Born amplitude f(theta) on Gauss points in t = sin(theta/2), which resolve small angles
     x, w = np.polynomial.legendre.leggauss(400)
@@ -178,7 +183,8 @@ class IonizedImpurities(Mechanism):
         Ionized impurities per free carrier. 1 for full ionization without compensation; with donors N_D and
         acceptors N_A it is (N_D + N_A) / (N_D - N_A).
     charge : float
-        Charge number of the impurity. Positive attracts the carriers, as dopants do.
+        Charge number of the impurity. Positive attracts the carriers, as dopants do. In a ``TwoBandModel`` it is positive for
+        impurities that attract the majority carriers; the same impurities then repel the minority carriers.
     empirical_factor : float
         Multiplies the rate. It is 1 by default and has no microscopic meaning: use it only as a fitted, clearly
         labelled parameter for a given sample, for example for defects that the model does not contain.
@@ -195,7 +201,12 @@ class IonizedImpurities(Mechanism):
         self.ionized_ratio, self.empirical_factor = ionized_ratio, empirical_factor
 
     def _solve(self, state):
-        return _cross_section(state.material, state.temperature, state.density, self.screening, self.method, self.charge)
+        charge, opposite = self.charge, None
+        if state.opposite is not None:
+            opposite = (state.opposite.material, state.opposite.density)
+            if (state.net_doping > 0) != (state.material.carrier == "n"):
+                charge = -charge
+        return _cross_section(state.material, state.temperature, state.density, self.screening, self.method, charge, opposite)
 
     def friedel_sum(self, state):
         """Charge screened by the carriers according to the phase shifts. Near 1 for a consistent potential."""
@@ -208,7 +219,8 @@ class IonizedImpurities(Mechanism):
         return np.exp(PchipInterpolator(np.log(energies), np.log(sigma))(x))
 
     def rate(self, state):
-        number = self.ionized_ratio * state.density * self.empirical_factor
+        dopants = state.density if state.net_doping is None else abs(state.net_doping)
+        number = self.ionized_ratio * dopants * self.empirical_factor
         return number * state.band.scattering_velocity(state.energy) * self.cross_section(state)
 
 

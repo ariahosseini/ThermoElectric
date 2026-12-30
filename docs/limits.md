@@ -29,7 +29,11 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | `SurfaceInclusions` without `overlap` | near a band crossing the rate is too high, by about 40 % at 0.2 eV in silicon for 4 nm spheres | give the overlaps, or rely on energies below the crossing |
 | `SurfaceInclusions`: barriers of medium height | neither the Born approximation nor the rough wall applies; a warning tells you | use `SphericalInclusions`, which takes a spherical valley with the same states |
 | Strain, quantum confinement, tunnelling through continuous layers | not included | use another method |
-| Lattice thermal conductivity | not calculated | measure it, or use a phonon code |
+| `silicon_phonons` in doped silicon | dopants and electrons scatter phonons too, which is not included, so the lattice conductivity is too high above about 10¹⁹ cm⁻³ and the gain in $ZT$ from pores looks larger than it is | lower it with `with_grains` or your own `PhononSpectrum`, fitted to a measurement |
+| `silicon_phonons` above 800 K | scattering of four phonons is missing: the conductivity is 16 to 17 % too high at 1000 to 1200 K | compare with a measured value |
+| `PorousLattice` with pores or walls a few nm apart | phonons are treated as particles with bulk properties; measured conductivities of meshes with a 34 nm pitch are several times lower | treat the result as an upper estimate |
+| `PorousLattice.conductivity` for more than about 10 % porosity | the closed formula assumes pores that are far apart. At 25 %, a spectrum of silicon gives errors of a few percent for round pores and up to 20 % for triangles; for a single, very long mean free path, up to 35 % | compare with `walk` |
+| `PorousLattice.walk` for pores more than about 300 nm apart | it takes minutes, as phonons need many collisions to pass a pore | use the formula, which is best there |
 
 **Fitted factors.** `IonizedImpurities(empirical_factor=...)` is a number for one sample over the range of its data. Report it
 as a fit.

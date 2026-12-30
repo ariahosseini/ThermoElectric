@@ -79,6 +79,13 @@
    :members:
 ```
 
+## Heat carried by the lattice
+
+```{eval-rst}
+.. automodule:: ThermoElectric.lattice
+   :members:
+```
+
 ## Filtering, porosity and fitting
 
 ```{eval-rst}

@@ -63,6 +63,35 @@ def test_undoped_silicon_germanium_against_measurements():
             assert crystal.total == pytest.approx(measured, rel=0.16)
 
 
+def test_phonons_that_meet_as_often_as_in_measured_silicon():
+    """``measured=True`` gives silicon its handbook values. The alloy, where nothing is fitted, then agrees at 1000 K as well."""
+    for t, measured in ((300, 148), (600, 61.9), (1000, 31.2), (1200, 25.7)):
+        assert te.silicon_phonons(t, measured=True).total == pytest.approx(measured, rel=1e-6)
+    for germanium, measured in ((0.2, 6.4), (0.3, 5.7)):
+        crystal = te.silicon_germanium_phonons(1000, germanium, measured=True).with_grains(1e-3)
+        assert crystal.total == pytest.approx(measured, rel=0.03)
+    # slow phonons only meet each other, so their rate changes by the factor; fast ones are stopped by the masses
+    plain, fixed = te.silicon_germanium_phonons(1000, 0.2), te.silicon_germanium_phonons(1000, 0.2, measured=True)
+    change = plain.mean_free_path / fixed.mean_free_path
+    assert 1.15 < change[plain.frequency < 0.3e12].min() and change.max() < 1.3
+    assert np.median(change[(plain.frequency > 3e12) & (plain.frequency < 6e12)]) < 1.05
+
+
+def test_doped_silicon_germanium_against_a_measured_sample():
+    """n-type alloy of space generators, Kallel et al., Mater. Sci. Eng. A 564, 65 (2013), read by Starrydata.
+
+    The lattice part is 3.9 W/(m K) at 315 K and 3.2 at 1000 K. The size of the grains is not known: with 1 um, the model is
+    slightly above, and dopant atoms hardly matter next to the germanium. See ``examples/hot_doped_alloy.py``.
+    """
+    alloy = te.silicon_germanium(0.2)
+    model = te.TransportModel(alloy, [te.AcousticPhonons()])
+    for t, density, measured in ((315, 1.4e26, 3.86), (1000, 1.07e26, 3.23)):
+        phonons, electrons = te.silicon_germanium_phonons(t, 0.2, measured=True), model.state(t, density)
+        doped = phonons.with_dopants(electrons, "P", 2.6e26)
+        assert 1.0 < doped.with_grains(1e-6).total / measured < 1.12 < doped.with_grains(5e-6).total / measured < 1.4
+        assert phonons.with_carriers(electrons).with_grains(5e-6).total == pytest.approx(doped.with_grains(5e-6).total, rel=0.01)
+
+
 def test_grains_in_silicon_germanium_against_the_2021_paper():
     """Hosseini et al., Nanomaterials 11, 2591, Sec. 2: share of the single crystal that is left, read from the text.
 

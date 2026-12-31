@@ -18,6 +18,9 @@
 - `PhononSpectrum`, `silicon_phonons` and `silicon_germanium_phonons`: how much heat each phonon mean free path carries, from first
   principles. In silicon-germanium, the random places of light and heavy atoms also speed up the scattering of slow phonons by each other.
   `PhononSpectrum.from_phono3py` reads other materials (`pip install "ThermoElectric[phonons]"`).
+- `silicon_phonons` and `silicon_germanium_phonons` take `measured=True`: phonons then meet each other as often as in silicon with the measured
+  conductivity, which brings undoped silicon-germanium at 1000 K within 2 % of measurements. `examples/hot_doped_alloy.py` tests what else
+  could lower the conductivity of hot, doped silicon-germanium.
 - `TwoBandModel`: electrons and holes at a given net doping, with the Fermi level from charge neutrality, the bipolar thermal
   conductivity, and dopants that are screened by both kinds of carriers. `two_band_silicon` and `silicon_holes` are ready to use.
 - Inclusions with a separate barrier for each carrier: `TwoBandModel.with_spheres`, and `AlignedInclusions.for_minority` with the bands

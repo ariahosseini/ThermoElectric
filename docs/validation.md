@@ -261,18 +261,45 @@ conductivity by 1 to 2 %.
 - *The slowest phonons.* At 300 K, 77 % of the heat is carried below 1 THz. A mesh of wave vectors misses part of it. The tables add finer points near the
   centre of the Brillouin zone, and agree with the integral for sound waves.
 
-**Doped silicon-germanium.** Lattice conductivity of Si₀.₈Ge₀.₂ with 2.6 × 10²⁰ cm⁻³ phosphorus, 10²⁰ cm⁻³ electrons and grains of 1.8 µm, against the
-calculation that [White & Klemens (1992)](https://core.ac.uk/download/235715549.pdf) made for a measured sample. With 1.3 × 10²⁰ cm⁻³ electrons, our values are 2 to 3 % lower.
+**Hot silicon-germanium inherits an error of silicon.** At 1000 K the calculated phonons of pure silicon meet each other too seldom, and silicon conducts 20 % too much. With
+`measured=True`, one factor for all phonons, 1.2 at 1000 K, brings silicon to its measured conductivity. The same factor in the alloy, where nothing is fitted, removes the
+error at 1000 K:
 
-| Temperature (K) | ThermoElectric (W/(m K)) | Published |
-|---|---|---|
-| 300 | 4.5 | 4.7 |
-| 500 | 4.4 | 3.8 |
-| 700 | 4.3 | 3.3 |
-| 1000 | 4.0 | 2.9 |
+| Crystal of 1 mm | Temperature (K) | First principles | `measured=True` | Measured (fit) |
+|---|---|---|---|---|
+| 20 % germanium | 500 | 10.9 | 10.9 | 9.9 |
+| 20 % germanium | 1000 | 7.2 | 6.5 | 6.4 |
+| 30 % germanium | 500 | 9.4 | 9.4 | 8.8 |
+| 30 % germanium | 1000 | 6.2 | 5.6 | 5.7 |
 
-Our values stay about 40 % above the published model when hot. Neither the forces between the atoms nor their random places explain this. The undoped
-alloy is only about 15 % above the measured values at 1000 K, so most of the difference comes with the dopants or the grains.
+**Doped silicon-germanium.** The sample is n-type Si₀.₈Ge₀.₂ as used in space generators, with 2.2 × 10²⁰ cm⁻³ electrons at 300 K ([Wang et al. (2008)](https://doi.org/10.1063/1.3027060)). We read
+the curves from [Starrydata](https://doi.org/10.5281/zenodo.15518036), which took them from [Kallel et al. (2013)](https://doi.org/10.1016/j.msea.2012.11.073), and subtracted the electronic part.
+The table there does not name the sample, but its values at 300 K, 1.2 × 10⁵ S/m and 4.6 W/(m K), are those of the generator alloy in Wang et al.
+The size of its grains is not known to us. All values are lattice conductivities in W/(m K), from `examples/hot_doped_alloy.py`:
+
+| | 315 K | 500 K | 700 K | 900 K | 1000 K |
+|---|---|---|---|---|---|
+| Measured | 3.9 | 3.5 | 3.4 | 3.3 | 3.2 |
+| Grains of 5 µm | 4.9 | 4.9 | 4.8 | 4.7 | 4.5 |
+| Grains of 5 µm, `measured=True` | 4.9 | 4.9 | 4.7 | 4.5 | 4.3 |
+| Grains of 1 µm | 4.0 | 4.0 | 3.9 | 3.7 | 3.7 |
+| Grains of 1 µm, `measured=True` | 4.0 | 4.0 | 3.8 | 3.6 | 3.5 |
+
+For grains of 5 µm, the model is 26 % too high at 315 K and about 40 % from 700 to 1000 K. So much of the difference is there at room temperature too. What we tested, at 1000 K:
+
+- *Hot silicon.* Correcting it with `measured=True` lowers the conductivity by 5 %. Undoped, the same correction gives 9 %, but electrons and grains already stop many of these phonons.
+- *Grains.* They matter most. With 1 µm instead of 5 µm, the model is 3 to 14 % too high, or 4 to 13 % with `measured=True`. This shows how much depends on the size, but does
+  not prove that the grains are that small.
+- *Dopant atoms.* If they scattered ten times more, the conductivity would fall by 2 %. The random places of germanium already stop the phonons that dopant atoms could stop.
+- *Electrons.* They would have to scatter more than twice as much. Two effects that `with_dopants` leaves out are too weak: screening raises the conductivity by 3 %, and the frequent collisions
+  of the electrons change it by −6 to +4 %, depending on whether an electron stays in its valley when it collides.
+- *The electronic part.* A larger Lorenz number would lower the measured lattice part and increase the difference.
+
+What remains is probably in the samples: phosphorus that gives no electrons can form clusters, and sintered powder has pores and oxide. The model has none of these.
+
+An earlier version of this page compared with [White & Klemens (1992)](https://core.ac.uk/download/235715549.pdf), who have 4.7 W/(m K) at 300 K and 2.9 at 1000 K for grains of 1.8 µm. These
+values are not measured. They come from a model, in which the electrons slow all phonons below a cutoff at a rate taken from the resistivity. We have 4.5 and 4.0. The measured sample above lies between the two models
+at 1000 K. The agreement at 300 K depends on their assumptions: with scattering by neutral donors, they have 3.8.
 
 **Porous silicon and films at 300 K.** Rough, elastic walls. "Walk" is the random walk through a periodic array, with its standard error.
 

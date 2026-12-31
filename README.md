@@ -914,6 +914,12 @@ fully. Electrons that exchange it at once add one resistance for all, and the gr
 the power factor falls by 6 % instead of rising by 37 %. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
 little gain, for another reason: at heavy doping, charge trapped at the boundaries forms only small barriers.
 
+**Earlier work.** The ingredients are known. [Popescu & Haney](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=915037) put Landauer barriers in series with
+grains, without exchange of energy. [Moyzhes & Nemchinsky (1998)](https://pubs.aip.org/aip/apl/article-abstract/73/13/1895/519732/Thermoelectric-figure-of-merit-of-metal) set the spacing of barriers by the energy relaxation length, and
+[Vargiamidis et al. (2019)](https://arxiv.org/abs/1908.01090) give formulas for the Seebeck coefficient with that length as an input. Quantum simulations such as
+[Kim & Lundstrom (2012)](https://docs.lib.purdue.edu/nanopub/1264) treat barriers and phonons together in one dimension. Here the exchange of energy follows from the
+phonon rates of the material, and it is solved together with the resistance of the boundaries.
+
 ```python
 crystal = te.bulk_silicon_model()
 layer = te.GrainBarrier(height=0.66, width=0.7e-9)                              # n-type polycrystalline silicon (Mandurah et al., 1981)

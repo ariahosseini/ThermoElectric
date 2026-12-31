@@ -10,6 +10,8 @@
   `TransportModel` solves the Boltzmann equation over all energies when a mechanism defines `transfers`. Screening also makes the phonons
   softer, and elongated valleys are treated as such. `gallium_arsenide` and `lead_telluride` are ready to use.
 - `examples/polar_screening.py`: the screening of polar phonons against electrons that follow the moving lattice.
+- `SoftOpticalPhonons` and `SoftPhonon`: one soft transverse phonon that scatters electrons through their spin in nearly ferroelectric crystals such as
+  PbTe. `examples/soft_phonons.py` calculates its strength from first principles, and shows that two soft phonons at once hardly matter there.
 - `PiezoelectricPhonons`: scattering by the field of acoustic phonons in crystals such as GaAs.
 - `PorousLattice`: lattice thermal conductivity of a crystal with pores of the shapes that also scatter electrons, and of films with holes,
   from a closed formula or from a random walk of phonons that solves the Boltzmann equation for a periodic array.

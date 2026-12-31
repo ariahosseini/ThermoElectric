@@ -175,6 +175,7 @@ checklist to go through before you publish.
 | Intervalley phonons | `IntervalleyPhonons` | absorption and emission, six branches for silicon |
 | Polar optical phonons | `PolarOpticalPhonons` | Fröhlich coupling with screening, spherical and elongated valleys; the Boltzmann equation solved over all energies |
 | Piezoelectric scattering | `PiezoelectricPhonons` | acoustic phonons in crystals such as GaAs, with screening |
+| Soft optical phonons | `SoftOpticalPhonons` | crystals close to a ferroelectric one, such as PbTe: a transverse phonon that acts through the spin of the electrons |
 | Ionized impurities | `IonizedImpurities` | screening by all valleys (RPA) and exact phase shifts; Born and Thomas–Fermi as options |
 | Alloy disorder | `AlloyDisorder` | Harrison–Hauser |
 | Spheres and cylinders | `SphericalInclusions`, `CylindricalInclusions` | full solution of the wave equation, any barrier or well; ellipsoidal valleys for spheres |
@@ -418,6 +419,22 @@ pbte.solve(temperature=300, density=1e25).mobility * 1e4                        
 
 This one number gives the measured mobility at 10¹⁹ cm⁻³ within 15 % from 100 to 300 K. It is at the upper end of the 12 to 22 eV that others fitted, but three times the first-principles
 value, so it stands for scattering that is not understood. The [validation page](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#lead-telluride) shows what we ruled out.
+
+### Soft phonons
+
+PbTe is almost ferroelectric. Its transverse optical phonon is soft, near 1 THz, so lead and tellurium move far against each other. This mixes the two band edges, and because the
+spin-orbit coupling is strong, it splits the band for the two spins, as the Rashba effect does in polar crystals. `SoftOpticalPhonons` adds the scattering that results. The strength
+comes from first principles ([`examples/soft_phonons.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/soft_phonons.py)), with nothing fitted:
+
+```python
+phonons = [te.PolarOpticalPhonons(), te.AcousticPhonons(), te.SoftOpticalPhonons()]
+pbte = te.TransportModel(te.lead_telluride(300), [*phonons, te.IonizedImpurities()])
+pbte.solve(temperature=300, density=1e25).mobility * 1e4                                       # 2520 cm^2/(V s), 2800 without soft phonons
+```
+
+It lowers the mobility by 10 % at 10¹⁹ cm⁻³ and by 25 % at 10²⁰ cm⁻³, which is about 15 % of the scattering that is missing at 300 K. Two soft phonons at once, a process
+[proposed for SrTiO₃](https://arxiv.org/abs/2007.14947), are far too weak in PbTe. Do not add `SoftOpticalPhonons` to the fitted potential of 22 eV above, which already
+stands for all that is missing. Together with them, 20 eV fits.
 
 ### Piezoelectric scattering
 

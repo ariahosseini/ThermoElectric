@@ -182,6 +182,24 @@ of Cao et al., here divided by its Hall factor of 0.9. Those at 100 and 200 K an
 - *Coupling of short range to the optical phonons, the direction dependence of the acoustic coupling, and the overlap of the wave functions* were calculated with the potentials of the study.
   They partly cancel, and together change the mobility by about 5 % at 10¹⁹ cm⁻³ and less than 10 % at 10²⁰ cm⁻³. They are left out.
 
+- *Two soft phonons at once.* [Kumar, Yudson & Maslov (2021)](https://arxiv.org/abs/2007.14947) explain the resistance of SrTiO₃ with this process, and PbTe also has a soft transverse phonon.
+  `examples/soft_phonons.py` calculates the coupling from first principles: a shift of lead against tellurium mixes the band edges by 1.8 eV/Å along the valley. The rate that follows, for
+  a phonon of 1 THz, is less than 1 % of the missing one for electrons at 0.08 eV and at most 5 % at 0.2 eV. The integral over the phonons agrees with the closed form of that paper
+  within 1 %.
+- *One soft phonon* scatters more. Symmetry forbids it at the band edge only, and the shift splits the band for the two spins. The study of Cao et al. calculates this coupling without
+  spin-orbit coupling. `SoftOpticalPhonons` includes it, and gives about 15 % of the missing scattering at 300 K and 30 % at 100 K:
+
+| Electrons, temperature | Nothing fitted | With soft phonons, nothing fitted | With soft phonons, acoustic potential of 20 eV | Measured |
+|---|---|---|---|---|
+| light doping, 300 K | 1820 | 1730 | 1300 | 1900 |
+| 10¹⁹ cm⁻³, 100 K | 14400 | 12000 | 7730 | 8700 |
+| 10¹⁹ cm⁻³, 200 K | 5280 | 4700 | 3010 | 3200 |
+| 10¹⁹ cm⁻³, 300 K | 2800 | 2520 | 1570 | 1480 to 1720 |
+| 10²⁰ cm⁻³, 300 K | 2060 | 1540 | 750 | about 610 |
+
+The soft phonons rest on a two-band model with a coupling that differs by 2 % between two density functionals along the valley, and by a third across it, where it is weak. We checked no
+measurement of this scattering alone.
+
 What is missing grows with temperature and with the density of states, as the scattering by acoustic phonons does. An acoustic potential of 22 eV, with the overlap of the wave functions,
 gives the measured mobility at 10¹⁹ cm⁻³ within 15 % from 100 to 300 K, and 20 % too much at 10²⁰ cm⁻³. Potentials fitted by others are 12 to 22 eV. First-principles calculations
 give 6.6 eV, so the fitted value probably stands for another process with phonons. It makes the mobility of lightly doped PbTe too low.
@@ -308,6 +326,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
 | Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7; average over directions equal to random orientation; long round pores against the full solution |
 | Polar optical phonons | closed formula for the rate in a parabolic band; direct integration over angles; Fröhlich mobility at low temperature; elastic limit for soft phonons; thermal motion of the ions for screened phonons; separate elastic solution for ellipsoidal valleys; Onsager relation between the Seebeck and Peltier effects |
+| Soft optical phonons | closed form for a round valley, within 0.1 %; 4 × 4 matrices of the two-band model in elongated valleys, within 0.5 % |
 | Piezoelectric phonons | formula and constants of Wolfe et al. (1970), within 0.1 %; direct integration over angles with screening |
 | Phonons scattered by carriers and dopants | closed form for a spherical parabolic valley (Ziman); sum over electron states in the six ellipsoidal valleys; Rayleigh limit for point defects |
 | Lattice conductivity with pores | Fourier's law for large pores (exact strength of a square and a triangle); first correction by far walls, integrated over directions; random walk against the Fuchs–Sondheimer solution for films; the comparisons above |

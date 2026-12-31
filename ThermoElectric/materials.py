@@ -6,7 +6,7 @@ from importlib import resources
 import numpy as np
 
 from .bands import Band, EllipsoidalBand, TabulatedBand
-from .constants import K_B
+from .constants import HBAR, HBAR_J, K_B
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,27 @@ class IntervalleyPhonon:
     coupling: float
     temperature: float
     final_valleys: int
+
+
+@dataclass(frozen=True)
+class SoftPhonon:
+    """A soft transverse optical phonon that mixes the two band edges of a valley.
+
+    energy : at the zone centre, eV; velocity : c in w^2 = w_0^2 + (c q)^2, m/s; reduced_density : reduced mass of the two atoms
+    over the volume of the primitive cell, kg/m^3; mixing : energy per length (eV/m) by which a shift of the two sublattices
+    against each other mixes the band edges, along and across the axis of the valley. Equal signs mean the Rashba form
+    u . (k x spin) of an isotropic crystal.
+    """
+
+    energy: float
+    velocity: float
+    reduced_density: float
+    mixing: tuple[float, float]
+
+    def motion(self, q, temperature):
+        """Mean square shift in one direction at the wave vector q (1/m), times the volume, m^5."""
+        w = np.hypot(self.energy, HBAR * self.velocity * np.asarray(q))
+        return HBAR_J * HBAR / (2 * self.reduced_density * w) / np.tanh(w / (2 * K_B * temperature))
 
 
 @dataclass(frozen=True)
@@ -56,6 +77,7 @@ class Material:
         e14 of a crystal with the structure of zinc blende, C/m^2.
     elastic_constants : (float, float, float)
         c11, c12 and c44 of a cubic crystal, Pa.
+    soft_phonon : SoftPhonon
     dilatation_potential, shear_potential : float
         Deformation potentials of an ellipsoidal valley (Herring & Vogt), eV. ``PhononSpectrum.carrier_rate`` uses them.
     alloy_fraction, alloy_potential : float
@@ -86,6 +108,7 @@ class Material:
     elastic_constants: tuple[float, float, float] | None = None
     dilatation_potential: float | None = None
     shear_potential: float | None = None
+    soft_phonon: SoftPhonon | None = None
 
     def __post_init__(self):
         if self.carrier not in ("n", "p"):
@@ -208,6 +231,10 @@ def lead_telluride(temperature=300.0):
     temperature: make one material for each. The acoustic potential of 6.6 eV gives the average over all directions and the
     three acoustic branches for their dilatation and shear potentials, 0.37 and 7.03 eV, with the elastic constants.
 
+    The soft phonon has 1 THz at 300 K. Its square follows the measured static dielectric constant, as T^0.6 (thesis of M. Wagner,
+    TU Wien, Eq. 5.2). It mixes the band edges by 1.77 eV per Angstrom along the valley and -0.25 across, from
+    ``examples/soft_phonons.py``. ``SoftOpticalPhonons`` uses them.
+
     With more than about 1e18 electrons per cm^3, these parameters give a mobility well above the measured one. An acoustic
     potential of 22 eV, fitted to measurements at 1e19 per cm^3, corrects that:
     ``.with_(acoustic_deformation_potential=22, valence_deformation_potential=22)``.
@@ -218,7 +245,9 @@ def lead_telluride(temperature=300.0):
         name="PbTe", band=EllipsoidalBand(0.216 * grown, 0.037 * grown, 4, 1 / gap), dielectric_constant=356.8,
         mass_density=8160.0, sound_velocity=3.45e3, acoustic_deformation_potential=6.6, lattice_constant=6.46e-10,
         gap=(0.237, -2.9e-4, 0.0), high_frequency_dielectric_constant=34.85, polar_phonon_energy=0.01323,
-        elastic_constants=(136.4e9, 3.8e9, 17.1e9), dilatation_potential=0.37, shear_potential=7.03)
+        elastic_constants=(136.4e9, 3.8e9, 17.1e9), dilatation_potential=0.37, shear_potential=7.03,
+        soft_phonon=SoftPhonon(energy=4.14e-3 * (temperature / 300) ** 0.3, velocity=3.44e3, reduced_density=1945.0,
+                               mixing=(1.77e10, -0.25e10)))
 
 
 def silicon_carbide():

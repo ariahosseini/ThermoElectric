@@ -94,6 +94,19 @@ The rates along and across the valleys of silicon were checked in five ways:
 
 The VASP calculation is the silicon example that comes with the source code of BoltzTraP2.
 
+### Barriers of any height on these surfaces
+
+`SurfaceInclusions(method="waves")` for 5 % spheres of 4 nm radius, unless noted:
+
+| Check | Agreement |
+|---|---|
+| Ellipsoidal valley put on a mesh: partial waves in scaled coordinates, a separate solution. Barriers of 0.05 to 0.5 eV and a well of 0.1 eV, energies of 0.02 to 0.25 eV | 0 to 4 %; the worst case drops to 1.5 % with `cutoff=3` |
+| Weak barrier, cylinders at random orientation: golden rule for the ellipsoid | 3 % with 12 orientations |
+| Weak barrier in silicon below the point where the valleys meet: golden rule on the same surface | 3 % (3 nm radius) |
+| Silicon at 0.1 to 0.4 eV: a wave with two components, from the wave functions of the two bands that cross at X (`examples/two_band_inclusions.py`) | 4 % for a barrier of 0.2 eV; 2 to 11 % for 0.05 eV |
+| Silicon at 0.1 to 0.55 eV, barriers of 0.2 to 1 eV: cutoff of 1 eV against 1.5 eV or more | 0.5 % |
+| Silicon, VASP bands against the pseudopotential, barriers of 0.1 and 0.25 eV | 0 to 4 % at 0.05, 0.1, 0.2 and 0.3 eV; 12 % at 0.2 eV for the lower barrier |
+
 ### Inclusions that stop only the minority carriers
 
 Foster and Neophytou, [arXiv:1904.05603](https://arxiv.org/abs/1904.05603), simulated 3 nm wide cylinders that stop only holes, with quantum transport in
@@ -387,7 +400,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Electrons and holes | charge neutrality; closed form for symmetric nondegenerate bands; one band at low temperature; the comparisons above |
 | Minority carriers at an aligned inclusion | parallel band edges; flat barrier without bending |
 | Bands around an inclusion, and scattering by them | the checks above |
-| First-principles energy surfaces | the checks above, except the VASP calculation |
+| First-principles energy surfaces | the checks above, except the VASP calculation and the wave with two components |
 | Ellipsoidal valleys | the checks above; equal masses give back the spherical result |
 | Form factors | numerical integration over the shape |
 | Undoped mobility at 300 K | about 1400 cm²/Vs, measured |

@@ -16,6 +16,8 @@ the inclusions. K comes from
 
 * a weak barrier: Fermi's golden rule, ``K = (2 pi / hbar) N |M(k_j - k_k)|^2``, with the same matrix
   elements as ``BornInclusions``;
+* a barrier or well of any height, with ``method="waves"``: the same with the scattering matrix T in place of M, from the
+  full solution of the wave equation around one inclusion, see :mod:`ThermoElectric.waves`;
 * rough impenetrable walls: an electron that arrives leaves in any state that moves away from the wall, with a probability
   proportional to its speed along the normal. This is averaged over the directions of the wall.
 """
@@ -38,6 +40,7 @@ from .fermi import fermi_dirac
 from .scattering.base import Mechanism
 from .scattering.inclusions import BornInclusions, born_validity, form_factor
 from .scattering.oriented import _surface
+from .waves import scattering_strength
 
 _CORNERS = np.array([[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
 _TETRAHEDRA = np.array([np.cumsum([[0, 0, 0], *np.eye(3, dtype=int)[list(p)]], axis=0) for p in permutations(range(3))])
@@ -57,12 +60,15 @@ class EnergySurface:
         Group velocities, m/s.
     weight : array, shape (n,)
         States per energy, volume and spin, 1/(eV m^3). Their sum is the density of states of one spin.
+    band : array, shape (n,)
+        Number of the band that each state belongs to.
     """
 
     energy: float
     k: np.ndarray
     velocity: np.ndarray
     weight: np.ndarray
+    band: np.ndarray
 
 
 class FullBand(TabulatedBand):
@@ -111,7 +117,7 @@ class FullBand(TabulatedBand):
         self._values = [self._sign * e for e in energy[chosen]]
         self._splines = [spline_filter(e, order=3, mode="grid-wrap") for e in self._values]
         self._mesh = np.array(energy.shape[1:])
-        self.edge = 0.0
+        self.edge, self._regions = 0.0, None                            # regions: see waves.py
         minima = self._minima()
         self.edge = min(value for value, _ in minima)                   # in the sense of the carrier; edge_energy is absolute
         self.edge_energy = self._sign * self.edge
@@ -206,7 +212,7 @@ class FullBand(TabulatedBand):
         return out
 
     # ------------------------------------------------------------------ energy surfaces
-    def _cells(self, band, energy):
+    def _cells(self, band, energy, points):
         """Boxes that the surface may cross, halved until there are enough of them: lower corners and size."""
         size = 1 / self._mesh
         least, most = self._range[band]                                          # over the neighbours of each mesh point
@@ -223,14 +229,14 @@ class FullBand(TabulatedBand):
             near = (np.minimum(corner.min(0), middle) - reach <= energy) & (np.maximum(corner.max(0), middle) + reach >= energy)
             low = low[near]
             crossed = np.count_nonzero((corner.min(0) < energy) & (corner.max(0) >= energy))
-            if len(low) == 0 or crossed >= self.points / 2 / len(self._splines):
+            if len(low) == 0 or crossed >= points / 2 / len(self._splines):
                 break
             low, size = (low[:, None] + _CORNERS * size / 2).reshape(-1, 3), size / 2
         return low, size
 
-    def _triangles(self, band, energy):
+    def _triangles(self, band, energy, points=None):
         """Triangles of the surface (reduced coordinates) and the box that each belongs to."""
-        low, size = self._cells(band, energy)
+        low, size = self._cells(band, energy, points or self.points)
         if len(low) == 0:
             return np.empty((0, 3, 3)), np.empty(0, int)
         corner = np.stack([self._value(band, low + c * size) for c in _CORNERS], 1)
@@ -255,11 +261,11 @@ class FullBand(TabulatedBand):
                 owner.append(box[rows])
         return np.concatenate(triangles), np.concatenate(owner)
 
-    def surface(self, energy):
-        """States at ``energy`` (eV from the band edge) as an :class:`EnergySurface`."""
-        pieces = []
+    def surface(self, energy, points=None):
+        """States at ``energy`` (eV from the band edge) as an :class:`EnergySurface`, roughly ``points`` of them."""
+        points, pieces = points or self.points, []
         for band in range(len(self._splines)):
-            triangle, owner = self._triangles(band, energy)
+            triangle, owner = self._triangles(band, energy, points)
             if len(triangle) == 0:
                 continue
             corner = triangle @ self.reciprocal
@@ -274,7 +280,7 @@ class FullBand(TabulatedBand):
         # one state per box; on a large surface, per larger box and side of the surface
         groups = [owner for _, _, _, owner, _ in pieces]
         cells = 2 * self._mesh.max()
-        while sum(len(np.unique(g, axis=0)) for g in groups) > 1.3 * self.points and cells > 4:
+        while sum(len(np.unique(g, axis=0)) for g in groups) > 1.3 * points and cells > 4:
             cells = cells / 1.15
             groups = [np.column_stack([np.floor(center * cells * self._mesh / self._mesh.max()), side])
                       for _, _, center, _, side in pieces]
@@ -288,9 +294,9 @@ class FullBand(TabulatedBand):
                 step = ((energy - self._value(band, x)) / np.sum(flat ** 2, axis=1))[:, None] * flat
                 x = x + step @ np.linalg.inv(self.reciprocal)
             velocity = self._cartesian(self._gradient(band, x)) / HBAR
-            parts.append((x @ self.reciprocal, velocity, total))
-        k, velocity, weight = (np.concatenate(p) for p in zip(*parts))
-        return EnergySurface(float(energy), k, velocity, weight)
+            parts.append((x @ self.reciprocal, velocity, total, np.full(len(x), band)))
+        k, velocity, weight, number = (np.concatenate(p) for p in zip(*parts))
+        return EnergySurface(float(energy), k, velocity, weight, number)
 
     def _pockets(self, energy):
         """Number of separate pieces of the surface in the Brillouin zone."""
@@ -323,14 +329,20 @@ class SurfaceInclusions(Mechanism):
         As in :func:`form_factor`, for example ``"sphere", (4e-9,)``.
     volume_fraction : float
     barrier : float or None
-        eV. Give the height of a weak barrier or well, for the Born approximation; a warning is issued if it is too high.
-        ``None`` makes the inclusions impenetrable with rough walls and assumes that they are larger than the wavelength.
-        Smooth walls (``ConvexPores``) scatter less: for a spherical valley the rate is 9/13 of that of rough ones.
+        eV, negative for a well. ``None`` makes the inclusions impenetrable with rough walls and assumes that they are
+        larger than the wavelength. Smooth walls (``ConvexPores``) scatter less: for a spherical valley the rate is 9/13 of
+        that of rough ones.
+    method : {"born", "waves"}
+        ``"born"`` is Fermi's golden rule, for weak barriers and wells; a warning is issued if the barrier is too high.
+        ``"waves"`` solves the wave equation around the inclusion, for barriers and wells of any height. It takes seconds per
+        energy of the band and longer for large inclusions. Bands scatter separately then, which needs no overlaps.
+    cutoff, orientations
+        Options of ``"waves"``, see :func:`ThermoElectric.waves.scattering_strength`. Raise them to test the result.
     overlap : callable or None
         The golden rule also contains the overlap of the lattice-periodic parts of the two states, ``|<u_j|u_k>|^2``. It is
         close to 1 within a valley, the default here, but not near a crossing of two bands, as at the X point of silicon
         0.13 eV above the band edge. If you know the wave functions, give a function ``overlap(band, surface)`` that returns
-        these squares for all pairs of states, as :func:`silicon_overlap` does. It is not used for rough walls.
+        these squares for all pairs of states, as :func:`silicon_overlap` does. Only the golden rule uses it.
 
     Notes
     -----
@@ -340,11 +352,16 @@ class SurfaceInclusions(Mechanism):
 
     name = "surface inclusions"
 
-    def __init__(self, shape, dimensions, volume_fraction, barrier, overlap=None):
+    def __init__(self, shape, dimensions, volume_fraction, barrier, overlap=None, method="born", cutoff=None, orientations=12):
         if not 0 <= volume_fraction < 1:
             raise ValueError("volume_fraction must be at least 0 and below 1")
         if np.any(np.isinf(dimensions)):
             raise ValueError("the dimensions must be finite; use OrientedInclusions for long pores")
+        if method not in ("born", "waves"):
+            raise ValueError("method must be 'born' or 'waves'")
+        if method == "waves" and (barrier is None or overlap is not None):
+            raise ValueError("method='waves' needs a finite barrier, and takes no overlap")
+        self.method, self.cutoff, self.orientations = method, cutoff, orientations
         self.shape, self.dimensions, self.volume_fraction, self.barrier = shape, tuple(dimensions), volume_fraction, barrier
         self.volume = float(form_factor(shape, dimensions, np.zeros(3))[1])
         self.number = volume_fraction / self.volume
@@ -355,6 +372,9 @@ class SurfaceInclusions(Mechanism):
         """K_jk for the states of an :class:`EnergySurface`, eV m^3/s: the rate from j to k is K_jk w_k."""
         if self.barrier is None:
             return self._walls(surface)
+        if self.method == "waves":
+            t2 = scattering_strength(band, surface, self.shape, self.dimensions, self.barrier, self.cutoff, self.orientations)
+            return 2 * np.pi / HBAR * self.number * t2
         born = BornInclusions(self.shape, self.dimensions, self.volume_fraction, self.barrier)
         q = np.linalg.norm(band.difference(surface.k, surface.k), axis=2)
         grid = np.linspace(0, q.max(), max(400, int(12 * q.max() * max(self.dimensions))))
@@ -389,13 +409,13 @@ def _full_band(material):
 
 
 def _check_barrier(mechanism, state):
-    if mechanism.barrier is None:
+    if mechanism.barrier is None or mechanism.method == "waves":
         return
     size = (3 * mechanism.volume / (4 * np.pi)) ** (1 / 3)
     typical = min(max(state.fermi_level, 0) + K_B * state.temperature, state.band.energy_max)
     if born_validity(mechanism.barrier, size, typical, state.band) > 0.5:
         warnings.warn(f"a {mechanism.barrier:g} eV barrier is too high for the Born approximation at this size; use "
-                      "barrier=None for pores, or SphericalInclusions", stacklevel=4)
+                      "method='waves', or barrier=None for large pores", stacklevel=4)
 
 
 def _spectra(band, mechanisms):

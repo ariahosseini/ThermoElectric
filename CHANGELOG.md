@@ -32,6 +32,8 @@
   (`FullBand.from_boltztrap`, optional: `pip install "ThermoElectric[boltztrap]"`).
 - `SurfaceInclusions` and `transport_tensors`: weak inclusions and rough pores that scatter on the energy surfaces of a `FullBand`, solved
   state by state, with tensors for crystals that are not cubic.
+- `SurfaceInclusions(method="waves")`: barriers and wells of any height on the bands of a `FullBand`, from the wave equation around one
+  inclusion. `examples/two_band_inclusions.py` tests it where two bands of silicon cross.
 - `silicon_pseudopotential` and `silicon_overlap`: a silicon band structure for tests and examples.
 - README: how the package compares with others.
 - `OrientedInclusions`: pores and inclusions that are all turned the same way, and long parallel pores with a round, rectangular or

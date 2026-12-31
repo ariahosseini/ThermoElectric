@@ -5,9 +5,10 @@ import numpy as np
 import pytest
 
 import ThermoElectric as te
-from ThermoElectric.constants import HBAR_J, M_E, Q
-from ThermoElectric.scattering.ellipsoid import scaled_axes
+from ThermoElectric.constants import HBAR, HBAR_J, M_E, Q
+from ThermoElectric.scattering.ellipsoid import born_rates, scaled_axes, sphere_rates
 from ThermoElectric.scattering.oriented import _surface
+from ThermoElectric.waves import Regions, scattering_strength
 
 CELL = 5e-10 * np.eye(3)
 ELLIPSOID = te.EllipsoidalBand(0.98, 0.19)
@@ -124,6 +125,48 @@ def test_wrong_input_is_refused(mesh):
         te.transport_tensors(te.TransportModel(te.Material("test", mesh, 11.7), te.ConstantLifetime(1e-14)), 900, 1e25)
 
 
+# ------------------------------------------------------------------ barriers of any height
+def momentum_loss(surface, squared):
+    """Rate per inclusion, m^3/s, at which the current along each axis is lost."""
+    w, v = surface.weight, surface.velocity
+    lost = [w @ (squared * (x[:, None] - x) ** 2) @ w / np.sum(w * x ** 2) for x in v.T]
+    return np.pi / HBAR * np.array(lost)
+
+
+@pytest.mark.parametrize("barrier, energy", [(0.05, 0.08), (0.2, 0.02), (0.2, 0.25), (0.6, 0.08), (-0.1, 0.08)])
+def test_waves_agree_with_partial_waves_on_an_ellipsoid(mesh, barrier, energy):
+    """Partial waves in scaled coordinates are a separate solution, for spheres in ellipsoidal valleys only."""
+    surface = mesh.surface(energy)
+    found = momentum_loss(surface, scattering_strength(mesh, surface, "sphere", (4e-9,), barrier))
+    along, across = sphere_rates(ELLIPSOID, 4e-9, barrier, np.array([energy]), None)[:, 0]
+    assert found == pytest.approx([along, across, across], rel=0.045)
+
+
+def test_waves_at_a_weak_barrier_agree_with_the_golden_rule_for_cylinders(mesh):
+    size, surface = ("cylinder", (2e-9, 8e-9)), mesh.surface(0.1)
+    found = momentum_loss(surface, scattering_strength(mesh, surface, *size, 0.002))
+    element = te.BornInclusions(*size, 0.05, 0.002).mean_square_element
+    along, across = born_rates(element, ELLIPSOID, np.array([0.1]))[:, 0]
+    assert found == pytest.approx([along, across, across], rel=0.05)
+
+
+def test_waves_in_a_transport_model(mesh):
+    small = te.FullBand.from_function(valley((0.98, 0.19, 0.19)), CELL, -1, mesh=(24, 24, 24), energy_max=0.4, levels=4,
+                                      points=300)
+    s = states(small)
+    waves = te.SurfaceInclusions("sphere", (3e-9,), 0.05, 0.3, method="waves")
+    exact = states(ELLIPSOID)
+    at_levels = [0.1, 0.225, 0.4]
+    spheres = te.SphericalInclusions(3e-9, 0.05, 0.3).rate(exact)
+    assert np.interp(at_levels, s.energy, waves.rate(s)) == pytest.approx(np.interp(at_levels, exact.energy, spheres), rel=0.05)
+    with pytest.raises(ValueError, match="finite barrier"):
+        te.SurfaceInclusions("sphere", (3e-9,), 0.05, None, method="waves")
+    with pytest.raises(ValueError, match="method"):
+        te.SurfaceInclusions("sphere", (3e-9,), 0.05, 0.3, method="exact")
+    with pytest.raises(ValueError, match="lower cutoff"):
+        scattering_strength(small, small.surfaces[1], "sphere", (60e-9,), 0.3)
+
+
 # ------------------------------------------------------------------ silicon
 A = 5.43e-10
 DIAMOND = A / 2 * np.array([[0, 1, 1], [1, 0, 1], [1, 1, 0]])
@@ -151,6 +194,28 @@ def test_silicon_has_six_valleys_that_meet_at_x(silicon):
     ellipsoid = te.EllipsoidalBand(0.87, 0.185, 6)
     assert silicon.dos(0.05) == pytest.approx(ellipsoid.dos(0.05), rel=0.15)
     assert silicon.dos(0.2) > 1.2 * ellipsoid.dos(0.2)                               # the next band joins at 0.13 eV
+
+
+def test_regions_of_silicon(silicon):
+    """Two valleys meet at each X point, so each band has three regions, equal by symmetry."""
+    regions = Regions(silicon)
+    assert [r.band for r in regions.all] == [0, 0, 0, 1, 1, 1]
+    assert [r.source is None for r in regions.all] == [True, False, False] * 2
+    for surface in silicon.surfaces:
+        for band in (0, 1):
+            label = regions.find(band, surface.k[surface.band == band] @ np.linalg.inv(silicon.reciprocal))[0]
+            assert not len(label) or np.bincount(label, minlength=3) / len(label) == pytest.approx(np.full(3, 1 / 3), abs=0.02)
+    open_surface = te.FullBand.from_function(lambda k: 1 - np.cos(k * 5e-10).sum(1) / 3, CELL, -1, mesh=(12,) * 3, energy_max=1.0,
+                                             levels=3, points=200)
+    with pytest.raises(ValueError, match="whole Brillouin zone"):
+        Regions(open_surface)
+
+
+def test_waves_at_a_weak_barrier_agree_with_the_golden_rule_in_silicon(silicon):
+    surface = silicon.surface(0.06)
+    waves = te.SurfaceInclusions("sphere", (3e-9,), 0.05, 0.002, method="waves").coupling(silicon, surface)
+    born = te.SurfaceInclusions("sphere", (3e-9,), 0.05, 0.002).coupling(silicon, surface)
+    assert momentum_loss(surface, waves) == pytest.approx(momentum_loss(surface, born), rel=0.03)
 
 
 def test_overlaps(silicon):

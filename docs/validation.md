@@ -176,12 +176,13 @@ The table gives rms differences for heating, with the calculated barrier (offset
 
 | Distance between barriers | Mean free path 2.5 nm: σ, S | Impurity rate × 3.4: σ, S |
 |---|---|---|
-| 30 nm | 13 %, 4 % | 12 %, 9 % |
-| 88 nm, the size of the crystallites | 16 %, 18 % | 22 %, 5 % |
-| 480 nm, closed layers that use up 5 % of the volume | 31 %, 24 % | 34 %, 11 % |
+| 30 nm | 27 %, 2 % | 26 %, 13 % |
+| 88 nm, the size of the crystallites | 8 %, 17 % | 11 %, 5 % |
+| 480 nm, closed layers that use up 5 % of the volume | 29 %, 24 % | 31 %, 10 % |
 
-The barrier still moves both quantities the right way, and it explains the measurements if electrons meet it about every 30 nm. Closed layers of SiC that dense would take
-far more than 5 % of the volume, so barriers of another origin, for example charge trapped at the boundaries, would have to help. The models do not decide this.
+The barrier still moves both quantities the right way. At the boundaries of the crystallites it explains the measurements with the second model of the silicon, and the conductivity with the
+first. Electrons collide inside the barrier as often as in silicon here, which is a guess for SiC; without these collisions, the conductivity at 88 nm would be 16 % and 22 % off. Closed layers
+of SiC that dense would take far more than 5 % of the volume, so barriers of another origin, for example charge trapped at the boundaries, would have to help. The models do not decide this.
 
 ## Gallium arsenide
 

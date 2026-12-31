@@ -691,9 +691,9 @@ the barrier, the conductivity falls and the Seebeck coefficient rises by about a
 aligned bands therefore explains both changes at once, provided that it lies across the paths of the electrons.
 
 It must also do so often. `ideal_filtering` lets electrons keep their energy after a barrier, but phonons even it out within about 7 nm in this
-silicon. With this [exchange of energy](#barriers-at-grain-boundaries), the calculated barrier matches both measurements (13 % and 4 %) if electrons
-meet it about every 30 nm. If only the boundaries of the 88 nm crystallites carry it, the two models of the silicon give an rms difference of 16 % and
-22 % for the conductivity, and of 18 % and 5 % for the Seebeck coefficient.
+silicon. With this [exchange of energy](#barriers-at-grain-boundaries), the calculated barrier at the boundaries of
+the 88 nm crystallites gives an rms difference of 8 % or 11 % for the conductivity, and of 17 % or 5 % for the Seebeck coefficient, depending on the model of the
+silicon. This counts collisions inside the 8 nm wide barrier as if it were silicon.
 
 This is an explanation of the trend, not a fit. The numbers shift with the offset at the contact and with the model of the silicon around the
 particles; [Validation](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#silicon-with-sic) shows by how much.
@@ -933,6 +933,10 @@ $$
 K(E) = \frac{D\thinspace\langle|v_n|\rangle}{2}\enspace\frac{\bar{\mathcal T}}{1-\bar{\mathcal T}}\left(-\frac{\partial f}{\partial E}\right)
 $$
 
+Electrons also collide inside a barrier that is not much thinner than their mean free path. A barrier of width $w$ then adds $w/G_b-w/G$ to $1/K$, where $G_b$ is the
+conductance $G$ of the crystal (next step) at the kinetic energy that is left in the barrier. The [tests](https://github.com/ariahosseini/ThermoElectric/blob/master/ThermoElectric/tests/test_polycrystal.py)
+compare this with the wave equation for electrons that collide inside the barrier: over ten barriers, the interface conducts within 20 % of it, while reflection alone lets up to four times too much through.
+
 **What happens in the grain.** Between two boundaries at a distance $L$, electrons diffuse with $G(E)=\tfrac13Dv^2\tau\thinspace(-\partial f/\partial E)$. They also absorb and emit
 phonons, which pulls their distribution back to equilibrium. With $\chi$ for the departure from equilibrium and $M$ for the exchange of energy,
 
@@ -948,8 +952,8 @@ fully. Electrons that exchange it at once add one resistance for all, and the gr
 
 *Middle and right: silicon with 3 × 10²⁰ carriers per cm³ at 500 K and a barrier of 0.15 eV, 4 nm wide, at every boundary.*
 
-**Filtering needs small grains.** In this example, phonons even out the energy within 11 nm. Grains of 100 nm then raise the Seebeck coefficient by 22 % instead of 60 %, and
-the power factor falls by 6 % instead of rising by 37 %. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
+**Filtering needs small grains.** In this example, phonons even out the energy within 11 nm. Grains of 100 nm then raise the Seebeck coefficient by 22 % instead of 59 %, and
+the power factor falls by 8 % instead of rising by 35 %. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
 little gain, for another reason: at heavy doping, charge trapped at the boundaries forms only small barriers.
 
 **Earlier work.** The ingredients are known. [Popescu & Haney](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=915037) put Landauer barriers in series with

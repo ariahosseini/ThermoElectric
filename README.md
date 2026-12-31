@@ -182,7 +182,7 @@ checklist to go through before you publish.
 | Inclusions of a second material | `AlignedInclusions`, `align_sphere` | barrier from Poisson's equation, then the full solution for that shape on ellipsoidal valleys |
 | Pores of other shapes | `ConvexPores` | geometric limit from the volume-to-surface ratio, ellipsoidal valleys |
 | Weak inclusions | `BornInclusions` | form factors of spheres, boxes, cylinders and prisms on ellipsoidal valleys, with a validity warning |
-| Inclusions on first-principles bands | `FullBand`, `SurfaceInclusions`, `transport_tensors` | any energy surface, from BoltzTraP2 or a table; weak barriers, or pores with rough walls; solved state by state |
+| Inclusions on first-principles bands | `FullBand`, `SurfaceInclusions`, `transport_tensors` | any energy surface, from BoltzTraP2 or a table; barriers and wells of any height, or pores with rough walls; solved state by state |
 | Electrons and holes | `TwoBandModel`, `two_band_silicon` | charge neutrality at a given doping, bipolar heat, a separate barrier for each carrier |
 | Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
 | Grain boundaries as weak scatterers | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
@@ -829,10 +829,11 @@ $$
 
 $\tau_0$ is the lifetime of all other mechanisms. `transport_tensors` solves these equations and returns the conductivity, the Seebeck
 coefficient and the electronic thermal conductivity as 3 × 3 tensors, so the crystal does not have to be cubic. There is no relaxation-time
-approximation for the inclusions. There are two choices for $K$:
+approximation for the inclusions. There are three choices for $K$:
 
 - **Weak barriers:** $K_{jk}=\frac{2\pi}{\hbar}N\thinspace|M(\mathbf k_j-\mathbf k_k)|^2$, with the matrix elements of
   [Pores and inclusions](#pores-and-inclusions).
+- **Barriers and wells of any height** (`method="waves"`): the same with the scattering matrix $T$ of the [wave equation](#barriers-of-medium-height-on-real-bands) in place of $M$.
 - **Pores with rough walls** (`barrier=None`), larger than the wavelength: an electron that hits the wall leaves in any state that moves away from it, with a
   probability proportional to its speed along the normal. In a spherical valley this takes 13/9 of the momentum that smooth walls take.
 
@@ -863,6 +864,40 @@ band = te.FullBand.from_boltztrap("my_vasp_run", derivatives=True)      # deriva
 
 BoltzTraP2 is a separate program under the GPL. Please cite [its paper](https://doi.org/10.1016/j.cpc.2018.05.010) too. `FullBand` also takes a
 plain array of energies, for example from Wannier interpolation.
+
+### Barriers of medium height on real bands
+
+A barrier of 0.1 to 1 eV is too strong for the golden rule and too low for a wall. Partial waves solve the problem for a sphere in an
+[ellipsoidal valley](#scattering-on-ellipsoidal-energy-surfaces), but calculated bands have no such simple shape. `method="waves"` therefore solves
+the wave equation in its integral form, where the band enters only through the energies $E(\mathbf k)$:
+
+$$
+\psi_{\mathbf k}(\mathbf r)=e^{i\mathbf k\cdot\mathbf r}+\int G(\mathbf r-\mathbf r')\thinspace U(\mathbf r')\thinspace\psi_{\mathbf k}(\mathbf r')\thinspace d^3r', \qquad
+G(\mathbf r)=\int\frac{d^3k}{(2\pi)^3}\thinspace\frac{e^{i\mathbf k\cdot\mathbf r}}{E-E(\mathbf k)+i0}
+$$
+
+The matrix element of the golden rule is then replaced by $T_{\mathbf k'\mathbf k}=\int e^{-i\mathbf k'\cdot\mathbf r}\thinspace U\thinspace\psi_{\mathbf k}\thinspace d^3r$. To build
+the wave from the states of the perfect crystal is an established method for quantum dots
+([Wang & Zunger, 1999](https://doi.org/10.1103/PhysRevB.59.15806)). Here it gives scattering rates.
+
+![Scattering rates of spheres with barriers of 0.1 and 0.25 eV in silicon, from the golden rule, from six ellipsoids and from the full band](docs/images/readme_medium_barriers.png)
+
+*Silicon from an empirical pseudopotential, with the masses of the same calculation for the ellipsoids.*
+
+- **The golden rule fails.** For electrons of 0.05 to 0.1 eV, it gives 2 to 5 times the rate for a barrier of 0.1 eV, and 9 to 22 times for 0.25 eV.
+- **Ellipsoids are good up to about 0.15 eV,** where they give the rate within 12 %. Above the energy where the valleys meet, the
+  full band has more states: at 0.3 eV it scatters 2.2 times as strongly for the lower barrier and 1.2 times for the higher one.
+- **Doped silicon hardly notices the difference.** At 300 K, 10²⁰ cm⁻³ and with phonons and dopants, these spheres lower the conductivity by 3 to 5 % in both
+  descriptions, and change the Seebeck coefficient by less than 1 %.
+
+```py
+medium = te.SurfaceInclusions("sphere", (4e-9,), volume_fraction=0.05, barrier=0.25, method="waves")
+te.transport_tensors(full.with_(medium), temperature=300, density=1e26).seebeck             # one to two minutes
+```
+
+The bands scatter separately, since a table of energies does not contain the wave functions.
+[`examples/two_band_inclusions.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/two_band_inclusions.py) tests this with the wave functions of the two
+bands that cross at X: the rate changes by at most 4 % for a barrier of 0.2 eV and 11 % for 0.05 eV.
 
 ### Grain boundaries
 

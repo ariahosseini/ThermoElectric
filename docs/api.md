@@ -29,6 +29,9 @@
 ```{eval-rst}
 .. automodule:: ThermoElectric.fullband
    :members:
+
+.. automodule:: ThermoElectric.waves
+   :members: scattering_strength
 ```
 
 ## Carriers

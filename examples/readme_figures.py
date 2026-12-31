@@ -1,4 +1,5 @@
 """Draw the figures of the theory section in the README (docs/images)."""
+import warnings
 from concurrent.futures import ProcessPoolExecutor
 
 import matplotlib.pyplot as plt
@@ -466,6 +467,36 @@ def full_band():
     save(fig, "full_band")
 
 
+def medium_barriers():
+    """Barriers of medium height in silicon: the wave equation on the full band, on six ellipsoids, and the golden rule."""
+    a = 5.43e-10
+    cell = a / 2 * np.array([[0, 1, 1], [1, 0, 1], [1, 1, 0]])
+    full = te.FullBand.from_function(te.silicon_pseudopotential, cell, gap_energy=10.9, mesh=(40,) * 3, energy_max=0.5, levels=16)
+    valleys = te.EllipsoidalBand(0.87, 0.185, 6, 0.5)                               # the masses of the same calculation
+    s, simple = (te.carrier_state(te.silicon().with_(band=b), 300, 1e26) for b in (full, valleys))
+    e, probe = np.linspace(0.01, 0.45, 300), [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4]
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.1), sharey=True)
+    for ax, barrier in zip(axes, (0.1, 0.25)):
+        size = ("sphere", (4e-9,), 0.05, barrier)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")                                         # the golden rule is shown because it fails
+            golden = te.SurfaceInclusions(*size, overlap=te.silicon_overlap).rate(s)
+        for label, state, rate, color, dash in (
+                ("full band, golden rule", s, golden, "#8fc1f5", "-"),
+                ("six ellipsoids, wave equation", simple, te.SphericalInclusions(4e-9, 0.05, barrier).rate(simple), ORANGE, "--"),
+                ("full band, wave equation", s, te.SurfaceInclusions(*size, method="waves").rate(s), BLUE, "-")):
+            curve = np.interp(e, state.energy, rate) / 1e12
+            ax.semilogy(e, curve, color=color, ls=dash, label=label)
+            print(barrier, label, "rate at", probe, "eV (1/ps)", np.interp(probe, e, curve).round(2))
+        ax.axvline(barrier, color="#777777", lw=1.2, ls=":")
+        ax.text(barrier + 0.006, 0.55, "height of\nthe barrier", fontsize=9)
+        ax.set(xlabel="Electron energy (eV)", xlim=(0, 0.45), ylim=(0.5, 100), title=f"{barrier:g} eV barrier")
+    axes[0].set_ylabel("Scattering rate (ps$^{-1}$)")
+    axes[1].legend(fontsize=9, loc="upper right")
+    fig.suptitle("5 % spheres of 4 nm radius in silicon")
+    save(fig, "medium_barriers")
+
+
 def two_bands():
     """Undoped silicon against measurements, and inclusions that stop holes in a narrow-gap semiconductor."""
     fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
@@ -715,6 +746,6 @@ def lorenz():
 
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
-                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands, lattice, doped_lattice,
-                 polar_phonons, compounds, grain_barriers):
+                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, medium_barriers, two_bands, lattice,
+                 doped_lattice, polar_phonons, compounds, grain_barriers):
         draw()

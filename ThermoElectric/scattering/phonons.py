@@ -51,7 +51,8 @@ class IntervalleyPhonons(Mechanism):
 
     name = "intervalley phonons"
 
-    def rate(self, state):
+    def _channels(self, state):
+        """For each branch: phonon energy, and the rates of absorption and emission."""
         m = state.material
         branches, rho = m.need("intervalley_phonons", "mass_density")
         e, band = state.energy, state.band
@@ -60,15 +61,19 @@ class IntervalleyPhonons(Mechanism):
             top = getattr(band, "energy_max", np.inf)
             return band.dos_per_valley(np.clip(e + shift, 0, top))
 
-        total = np.zeros_like(e)
         for b in branches:
             w = K_B * b.temperature                                       # phonon energy, eV
             occupation = 1 / np.expm1(b.temperature / state.temperature)
             # pi (D_t K)^2 Z / (rho omega), with energies in eV: D^2 [J^2/m^2] N1 [1/(J m^3)] = Q * eV units
             strength = np.pi * b.coupling ** 2 * Q * b.final_valleys / (rho * w * Q / HBAR_J)
-            total += strength * (occupation * final_states(w) * _empty_ratio(state, w)
-                                 + (occupation + 1) * final_states(-w) * _empty_ratio(state, -w))
-        return total
+            yield (w, strength * occupation * final_states(w) * _empty_ratio(state, w),
+                   strength * (occupation + 1) * final_states(-w) * _empty_ratio(state, -w))
+
+    def rate(self, state):
+        return sum(absorbed + emitted for _, absorbed, emitted in self._channels(state))
+
+    def exchange(self, state):
+        return [(w, absorbed) for w, absorbed, _ in self._channels(state)]
 
 
 def _overlap(alpha, before, after, cosine):
@@ -166,6 +171,10 @@ class PolarOpticalPhonons(Mechanism):
 
     def transfers(self, state):
         return [(shift, keep[0] if len(keep) == 1 else (keep[0] + 2 * keep[1]) / 3) for shift, _, keep in self._channels(state)]
+
+    def exchange(self, state):
+        shift, leave, _ = self._channels(state)[0]
+        return [(shift, leave[0] if len(leave) == 1 else (leave[0] + 2 * leave[1]) / 3)]
 
     def axes(self, state):
         """Along and across the axis of an ellipsoidal valley: rate out and transfers. None for a spherical valley."""

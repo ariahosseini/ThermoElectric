@@ -4,6 +4,9 @@
 
 ### Added
 
+- `PolycrystalModel` and `GrainBarrier`: grains in series with barriers at their boundaries, including tunnelling, trapped charge, partly covered boundaries,
+  and electrons that exchange energy with phonons between two barriers. `examples/grain_barriers.py` compares them with measurements. A mechanism of your own can
+  define `exchange` to take part.
 - `PhononSpectrum.with_dopants`: phonons scattered by dopant atoms and by free carriers, for the lattice thermal conductivity and $ZT$ of doped
   silicon and silicon-germanium. Also `with_carriers`, `with_point_defects`, `with_scattering` for a rate of your own, and `dopant_variance`.
 - `PolarOpticalPhonons`: Fröhlich scattering with screening and nonparabolic bands. These phonons have no relaxation time, so

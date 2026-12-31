@@ -79,6 +79,13 @@
    :members:
 ```
 
+## Grains and barriers in series
+
+```{eval-rst}
+.. automodule:: ThermoElectric.polycrystal
+   :members:
+```
+
 ## Heat carried by the lattice
 
 ```{eval-rst}

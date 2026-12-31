@@ -1,16 +1,14 @@
-"""Mean free paths of the phonons in silicon and silicon-germanium, from first principles.
+"""Mean free paths of the phonons in silicon, from first principles.
 
-This makes the tables in ThermoElectric/data/phonons, which ``te.silicon_phonons`` and ``te.silicon_germanium_phonons``
-read. You need it only to change them or to add a material of your own.
+This makes the table silicon.csv in ThermoElectric/data/phonons, which ``te.silicon_phonons`` reads. You need it only to change
+the table or to add a material of your own. ``alloy_phonons.py`` makes the tables of silicon-germanium.
 
 The forces come from the example ``Si-PBEsol`` in the source package of phono3py (BSD licence): density-functional theory
 with the PBEsol functional, in 2 x 2 x 2 conventional cells. phono3py turns them into phonon frequencies and rates of
 three-phonon scattering on a mesh of 21 x 21 x 21 wave vectors. That mesh misses many long mean free paths, which converge
 slowly. So the rates are averaged for each branch and frequency, divided by the frequency squared, and used on a harmonic
-mesh of 101 x 101 x 101. Taken from 11 to 21, this gives the conductivity of the full calculation within 1 %.
-
-In silicon-germanium, all atoms get the mean mass, and the mass difference scatters phonons like a mixture of isotopes
-(Tamura). The forces stay those of silicon.
+mesh of 101 x 101 x 101. Taken from 11 to 21, this gives the conductivity of the full calculation within 1 %. Near the centre
+of the zone even that mesh is too coarse, so a ball of finer wave vectors replaces it there.
 
     pip install phono3py h5py ThermoElectric
     pip download --no-deps --no-binary :all: phono3py        # then unpack it
@@ -31,6 +29,7 @@ import ThermoElectric as te
 
 TEMPERATURES = np.arange(300, 1301, 100)
 COARSE, FINE = 21, 101
+CENTRE = 2.5e9                                                                # 1/m
 MASS = {"Si": 28.0855, "Ge": 72.63}
 ISOTOPES = 2.01e-4                                                          # mass variance of natural silicon
 OUT = pathlib.Path(te.__file__).parent / "data" / "phonons"
@@ -54,23 +53,33 @@ def three_phonon(folder, germanium):
     return result
 
 
-def fine(folder, file, germanium, mesh=FINE):
-    """Phonons of the fine harmonic mesh in groups of one branch and a narrow range of frequencies."""
-    mean, spread = masses(germanium)
-    source = phono3py.load(pathlib.Path(folder) / "phono3py_disp.yaml", fc2_filename=pathlib.Path(folder) / "fc2.hdf5",
-                           fc3_filename=pathlib.Path(folder) / "fc3.hdf5", log_level=0)
-    phonons = Phonopy(source.unitcell, supercell_matrix=source.supercell_matrix, primitive_matrix=source.primitive_matrix)
-    phonons.masses = [mean, mean]
-    phonons.force_constants = source.fc2
+def fine(phonons, file, spread, mesh=FINE, slow=None):
+    """Phonons of the fine harmonic mesh in groups of one branch and a narrow range of frequencies.
+
+    ``slow`` replaces the three-phonon rates of slow acoustic phonons. It gives, for each of the first three branches, the
+    highest frequency in THz and the half width of the phonon over its frequency squared at each temperature, in 1/THz.
+    """
     phonons.run_mesh([mesh] * 3, with_group_velocities=True, is_gamma_center=True)
-    f, weight = phonons.mesh.frequencies, phonons.mesh.weights[:, None] * np.ones(6)                           # THz
-    weight /= phonons.mesh.weights.sum()
-    speed = np.linalg.norm(phonons.mesh.group_velocities, axis=-1) * 100                                       # m/s
-    omega, volume = 2 * np.pi * 1e12 * f, phonons.primitive.volume * 1e-30
-    points, reciprocal = phonons.mesh.qpoints, 2 * np.pi * np.linalg.inv(phonons.primitive.cell) * 1e10
+    points, weight = phonons.mesh.qpoints, phonons.mesh.weights / phonons.mesh.weights.sum()
+    f, velocity = phonons.mesh.frequencies, phonons.mesh.group_velocities                                      # THz, 100 m/s
+    volume, reciprocal = phonons.primitive.volume * 1e-30, 2 * np.pi * np.linalg.inv(phonons.primitive.cell) * 1e10
     shifts = np.array(list(np.ndindex(3, 3, 3))) - 1
     wave = np.min([np.linalg.norm((points - np.round(points) + s) @ reciprocal.T, axis=1) for s in shifts], axis=0)  # 1/m
-    wave = wave[:, None] * np.ones(6)
+
+    # Every mesh is too coarse near the centre of the zone, where slow phonons carry heat over long distances. A ball of
+    # wave vectors on 100 directions and 60 distances from the centre replaces the mesh there.
+    near = wave < CENTRE
+    way = np.random.default_rng(0).normal(size=(100, 3))
+    way /= np.linalg.norm(way, axis=1)[:, None]
+    distance = CENTRE * (np.arange(60) + 0.5) / 60
+    ball = (distance[:, None, None] * way).reshape(-1, 3)
+    phonons.run_qpoints(ball @ np.linalg.inv(reciprocal.T), with_group_velocities=True)
+    share = np.repeat(distance ** 2, len(way))
+    f = np.concatenate([f[~near], phonons.qpoints.frequencies])
+    velocity = np.concatenate([velocity[~near], phonons.qpoints.group_velocities])
+    weight = np.concatenate([weight[~near], weight[near].sum() * share / share.sum()])[:, None] * np.ones(6)
+    wave = np.concatenate([wave[~near], np.repeat(distance, len(way))])[:, None] * np.ones(6)
+    speed, omega = np.linalg.norm(velocity, axis=-1) * 100, 2 * np.pi * 1e12 * f                               # m/s, 1/s
 
     edges = np.linspace(0, f.max() * 1.001, 300)
     density = np.histogram(f, edges, weights=weight)[0] / weight.sum() / np.diff(edges)
@@ -92,9 +101,13 @@ def fine(folder, file, germanium, mesh=FINE):
                 near = np.exp(-((grid[:, None] - x) / 0.08) ** 2 / 2) * share[use, b]
                 mean_scaled = near @ scaled / near.sum(axis=1)
                 rate[:, b] = 4 * np.pi * 1e12 * f[:, b] ** 2 / np.interp(np.log(np.maximum(f[:, b], 1e-3)), grid, mean_scaled)
+                if slow and b < 3:
+                    limit, width = slow[b]
+                    rate[:, b] = np.where(f[:, b] < limit, 4 * np.pi * 1e12 * width[i] * f[:, b] ** 2, rate[:, b])
             rates.append(rate + disorder)
 
-    groups, borders = [], np.concatenate([np.geomspace(0.05, 1, 9), np.arange(1.25, f.max() + 0.25, 0.25)])
+    groups = []
+    borders = np.concatenate([[0, 0.01, 0.02, 0.035], np.geomspace(0.05, 1, 9), np.arange(1.25, f.max() + 0.25, 0.25)])
     for b in range(6):
         for start, stop in zip(borders[:-1], borders[1:]):
             use = (f[:, b] >= start) & (f[:, b] < stop) & (speed[:, b] > 0)
@@ -119,8 +132,17 @@ def write(name, groups):
     print(name, len(groups), "groups")
 
 
+def harmonic(folder, germanium):
+    """Phonons of the harmonic crystal from the forces between silicon atoms."""
+    folder = pathlib.Path(folder)
+    source = phono3py.load(folder / "phono3py_disp.yaml", fc2_filename=folder / "fc2.hdf5", fc3_filename=folder / "fc3.hdf5",
+                           log_level=0)
+    phonons = Phonopy(source.unitcell, supercell_matrix=source.supercell_matrix, primitive_matrix=source.primitive_matrix)
+    phonons.masses, phonons.force_constants = [masses(germanium)[0]] * 2, source.fc2
+    return phonons
+
+
 if __name__ == "__main__":
     folder = sys.argv[1]
     OUT.mkdir(exist_ok=True)
-    for name, x in (("silicon.csv", 0), ("silicon_germanium_20.csv", 0.2), ("silicon_germanium_30.csv", 0.3)):
-        write(name, fine(folder, three_phonon(folder, x), x))
+    write("silicon.csv", fine(harmonic(folder, 0), three_phonon(folder, 0), masses(0)[1]))

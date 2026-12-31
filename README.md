@@ -877,7 +877,7 @@ higher doping, it counts. The next section calculates the lattice part.
 ### Heat carried by the lattice
 
 Phonons carry most of the heat in a semiconductor. Pores are useful because many phonons fly much farther between collisions than electrons do: in
-silicon at 300 K, half of the heat is carried by phonons with a mean free path $\Lambda$ above 0.5 µm. If $K(\Lambda)$ is the part of the
+silicon at 300 K, half of the heat is carried by phonons with a mean free path $\Lambda$ above 0.6 µm. If $K(\Lambda)$ is the part of the
 conductivity that each mean free path carries, pores leave
 
 $$
@@ -945,8 +945,8 @@ This rate grows as $\omega^4$ at first, so it stops the phonons that the carrier
 
 ```python
 pure, model = te.silicon_phonons(300), te.bulk_silicon_model()
-pure.with_dopants(model.state(300, 1e26), "P").total / pure.total       # 0.61
-pure.with_carriers(model.state(300, 1e26)).total / pure.total           # the electrons alone: 0.64
+pure.with_dopants(model.state(300, 1e26), "P").total / pure.total       # 0.59
+pure.with_carriers(model.state(300, 1e26)).total / pure.total           # the electrons alone: 0.63
 ```
 
 ![Lattice thermal conductivity of silicon against doping, and scattering rates against the phonon frequency](docs/images/readme_doped_lattice.png)
@@ -956,9 +956,9 @@ pure.with_carriers(model.state(300, 1e26)).total / pure.total           # the el
 [3 × 10²⁰ cm⁻³ boron](https://nanoheat.stanford.edu/wp-content/uploads/2005/09/A76.pdf) (Slack 1964). Right: solid lines for longitudinal, dashed lines for transverse
 acoustic phonons.*
 
-- **Phosphorus acts through its electrons.** At 300 K and 10²⁰ cm⁻³, they take 36 % of the lattice conductivity, and the atoms bring this to 39 %.
+- **Phosphorus acts through its electrons.** At 300 K and 10²⁰ cm⁻³, they take 37 % of the lattice conductivity, and the atoms bring this to 41 %.
 - **Boron acts through its atoms.** It is much lighter and smaller than silicon. At 10²⁰ cm⁻³ it takes about half of the conductivity.
-- **Doping and nanostructures compete.** Both stop phonons with a long mean free path. Pores of 4 nm radius, 5 % of the volume, leave 38 % of the lattice conductivity of undoped silicon at
+- **Doping and nanostructures compete.** Both stop phonons with a long mean free path. Pores of 4 nm radius, 5 % of the volume, leave 36 % of the lattice conductivity of undoped silicon at
   800 K, but 49 % of that of silicon with 1.3 × 10²⁰ cm⁻³ phosphorus.
 
 <!-- theory-end -->
@@ -973,8 +973,9 @@ acoustic phonons.*
 | P-doped nanocrystalline silicon, 320–1200 K, nothing fitted | Seebeck coefficient within 11 %; conductivity 2.2 to 2.6 times too high, as the model describes a crystal without grain boundaries or other defects |
 | The same with one parameter fitted to the conductivity | rms error 11 % for the conductivity (fitted) and 15 % for the Seebeck coefficient (predicted) |
 | Si₀.₇Ge₀.₃ at three doping levels, one alloy potential fitted | rms error 10 % for 15 conductivities; Seebeck coefficients predicted within 8 % |
-| Lattice conductivity of pure silicon, 400–1200 K, nothing fitted | within 4 % up to 600 K, 8 % too high at 800 K and 17 % at 1200 K |
-| Lattice conductivity of doped silicon at 300 K, nothing fitted | 10²⁰ cm⁻³ phosphorus takes 39 %, against 40 % from first principles; within 8 % of two measurements, but 30 to 65 % above a third one at 373 to 673 K |
+| Lattice conductivity of pure silicon, 400–1200 K, nothing fitted | within 3 % up to 600 K, 11 % too high at 800 K and 20 % at 1200 K |
+| Lattice conductivity of undoped Si₀.₈Ge₀.₂ and Si₀.₇Ge₀.₃, 300–1000 K, nothing fitted | 12 to 17 % above a fit to measurements for a large crystal, 2 to 12 % for one of 1 mm; another set is about half |
+| Lattice conductivity of doped silicon at 300 K, nothing fitted | 10²⁰ cm⁻³ phosphorus takes 41 %, against 40 % from first principles; within 8 % of two measurements, but 30 to 65 % above a third one at 373 to 673 K |
 | Limiting cases with a known answer | agree; checked by the test suite |
 
 [Validation](docs/validation.md) has more figures and details, and [Limits](docs/limits.md) says when not to trust the model.

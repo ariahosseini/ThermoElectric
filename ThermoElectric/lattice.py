@@ -304,7 +304,7 @@ def silicon_phonons(temperature):
     """Phonons of pure, single-crystalline silicon with natural isotopes, 300 to 1300 K, as a :class:`PhononSpectrum`.
 
     Calculated from first principles with phono3py, nothing fitted: see ``examples/phonon_spectra.py``. The conductivity is about
-    10 % below the measured one at 300 K and 8 % above it at 800 K. For doped silicon, add ``with_dopants``.
+    5 % below the measured one at 300 K and 11 % above it at 800 K. For doped silicon, add ``with_dopants``.
     """
     return _tabulated("silicon.csv", temperature)
 
@@ -312,8 +312,10 @@ def silicon_phonons(temperature):
 def silicon_germanium_phonons(temperature, germanium=0.3):
     """Phonons of an undoped Si-Ge crystal with 20 or 30 % germanium, 300 to 1300 K, as a :class:`PhononSpectrum`.
 
-    As :func:`silicon_phonons`, with the mean mass on every site and the mass difference as a scatterer. Long mean free
-    paths carry most of the heat, so grains count even if they are large: use ``with_grains`` for a sintered sample.
+    As :func:`silicon_phonons`, with the forces between those of silicon and germanium and the mass difference as a scatterer.
+    Slow phonons meet each other more often than in a crystal of equal masses, because light and heavy atoms sit in random
+    places: see ``examples/alloy_phonons.py``. Long mean free paths, some above a millimetre, carry most of the heat, so grains
+    count even if they are large: use ``with_grains`` for a sintered sample, and also for the size of a small crystal.
     """
     if germanium not in (0.2, 0.3):
         raise ValueError("germanium must be 0.2 or 0.3")

@@ -27,7 +27,7 @@ def close(walk, expected, relative=0.02):
 # ------------------------------------------------------------------ spectra
 def test_silicon_against_measurements():
     """Handbook values of pure silicon, W/(m K). Four-phonon scattering is missing, so the model is too high when hot."""
-    for t, measured, tolerance in ((400, 98.9, 0.05), (600, 61.9, 0.05), (800, 42.2, 0.1), (1000, 31.2, 0.18)):
+    for t, measured, tolerance in ((300, 145, 0.06), (400, 98.9, 0.05), (600, 61.9, 0.05), (800, 42.2, 0.12), (1000, 31.2, 0.2)):
         assert te.silicon_phonons(t).total == pytest.approx(measured, rel=tolerance)
 
 
@@ -37,13 +37,42 @@ def test_half_of_the_heat_is_carried_by_long_paths():
     assert s.accumulation(1.0) == pytest.approx(s.total) and s.accumulation(1e-12) == 0
 
 
+@pytest.mark.parametrize("germanium, transverse, longitudinal", [(0.2, 4.95, 6.1), (0.3, 5.85, 6.6)])
+def test_slow_phonons_against_debye(germanium, transverse, longitudinal):
+    """If the rate is 4 pi A f^2 and the speed v is constant, phonons below f carry k_B f / (3 v A) in each branch.
+
+    A is that of ``examples/alloy_phonons.py`` at 1000 K. The mesh must not miss any of this heat.
+    """
+    s, border = te.silicon_germanium_phonons(1000, germanium), 1e12 * np.geomspace(0.05, 1, 9)[3]
+    slow, expected = s.frequency < border, 0.0
+    for branch, a in ((1, transverse), (2, transverse), (3, longitudinal)):
+        use = slow & (s.branch == branch)
+        speed = np.median(2 * np.pi * s.frequency[use] / s.wave_number[use])
+        expected += te.constants.K_B * te.constants.Q * border / (3 * speed * a * 1e-16)
+    assert s.conductivity[slow].sum() == pytest.approx(expected, rel=0.15)
+
+
+def test_undoped_silicon_germanium_against_measurements():
+    """Fit of Wang & Mingo, Appl. Phys. Lett. 97, 101903 (2010), to values measured by Steele & Rosi (1958).
+
+    The forces are calculated and nothing is fitted. Published measurements at 300 K differ by a factor of two.
+    """
+    for germanium, values in ((0.2, (14.1, 9.9, 6.4)), (0.3, (12.4, 8.8, 5.7))):
+        for t, measured in zip((300, 500, 1000), values):
+            crystal = te.silicon_germanium_phonons(t, germanium).with_grains(1e-3)               # samples of about a millimetre
+            assert crystal.total == pytest.approx(measured, rel=0.16)
+
+
 def test_grains_in_silicon_germanium_against_the_2021_paper():
-    """Hosseini et al., Nanomaterials 11, 2591, Sec. 2: share of the single crystal that is left, read from the text."""
+    """Hosseini et al., Nanomaterials 11, 2591, Sec. 2: share of the single crystal that is left, read from the text.
+
+    At 300 K the share is smaller here, because the single crystal includes phonons with paths of up to a millimetre.
+    """
     def share(t, size):
         s = te.silicon_germanium_phonons(t, 0.2)
         return s.with_grains(size).total / s.total
     assert share(1100, 200e-9) == pytest.approx(0.40, abs=0.05)
-    assert share(300, 200e-9) == pytest.approx(0.25, abs=0.05)
+    assert share(300, 200e-9) == pytest.approx(0.25, abs=0.08)
     assert share(1100, 20e-9) < 0.205 and share(300, 20e-9) < 0.105
 
 

@@ -156,12 +156,12 @@ Stillman & Lindley, J. Appl. Phys. 41, 3088 (1970), derived from measurements, b
 
 | Temperature (K) | Calculated (W/(m K)) | Measured |
 |---|---|---|
-| 300 | 134 | 143–148 |
-| 400 | 95 | 98.9 |
-| 600 | 61 | 61.9 |
-| 800 | 46 | 42.2 |
-| 1000 | 36 | 31.2 |
-| 1200 | 30 | 25.7 |
+| 300 | 138 | 143–148 |
+| 400 | 98 | 98.9 |
+| 600 | 63 | 61.9 |
+| 800 | 47 | 42.2 |
+| 1000 | 37 | 31.2 |
+| 1200 | 31 | 25.7 |
 
 Scattering of four phonons, which matters in hot silicon, is not included.
 
@@ -169,52 +169,82 @@ Scattering of four phonons, which matters in hot silicon, is not included.
 
 | Dopant | Density (cm⁻³) | Temperature | ThermoElectric | Published |
 |---|---|---|---|---|
-| P | 7 × 10¹⁸ | 300 K | 81 % | measured: 77 % (101 against 132 W/(m K)), [Sci. Rep. 2023](https://doi.org/10.1038/s41598-023-40685-6) |
-| P | 10²⁰ | 300 K | 61 % | first principles: about 60 %, [Dongre et al. (2020)](https://arxiv.org/abs/1910.00273) |
+| P | 7 × 10¹⁸ | 300 K | 79 % | measured: 77 % (101 against 132 W/(m K)), [Sci. Rep. 2023](https://doi.org/10.1038/s41598-023-40685-6) |
+| P | 10²⁰ | 300 K | 59 % | first principles: about 60 %, [Dongre et al. (2020)](https://arxiv.org/abs/1910.00273) |
 | P | 10²¹ | 300 K | 29 % | first principles: about 20 %, same work |
-| B | 10²⁰ | 300 K | 48 % | first principles: below 40 %, same work |
-| B | 3 × 10²⁰ | 300 K | 47 W/(m K) in total | measured: 47, Slack (1964), quoted by [McConnell & Goodson (2005)](https://nanoheat.stanford.edu/wp-content/uploads/2005/09/A76.pdf) |
-| B | 10²¹ | 300 K | 21 % | first principles: about 10 %, Dongre et al. |
+| B | 10²⁰ | 300 K | 49 % | first principles: below 40 %, same work |
+| B | 3 × 10²⁰ | 300 K | 49 W/(m K) in total | measured: 47, Slack (1964), quoted by [McConnell & Goodson (2005)](https://nanoheat.stanford.edu/wp-content/uploads/2005/09/A76.pdf) |
+| B | 10²¹ | 300 K | 22 % | first principles: about 10 %, Dongre et al. |
 | P | 5 × 10¹⁹ (nominal) | 373 K | 73 W/(m K) in total | measured: 56, [report AD0660668](https://apps.dtic.mil/sti/html/tr/AD0660668/index.html) |
 | P | 5 × 10¹⁹ (nominal) | 673 K | 44 W/(m K) in total | measured: 27, same report |
 
 The report in the last two rows gives values below all others. Doping would have to halve the conductivity at 673 K, where phonons already scatter each
 other often.
 
+**Undoped silicon-germanium.** Calculated from first principles, nothing fitted. A sample of about a millimetre is smaller than the longest mean free paths,
+so the table also has a crystal of 1 mm (`with_grains(1e-3)`). "Measured" is the model that [Wang & Mingo (2010)](https://arxiv.org/abs/1104.1570) fitted to
+the measurements of Steele & Rosi (1958).
+
+| Germanium | Temperature (K) | Large crystal (W/(m K)) | Crystal of 1 mm | Measured (fit) |
+|---|---|---|---|---|
+| 20 % | 300 | 16.5 | 14.8 | 14.1 |
+| 20 % | 500 | 11.6 | 10.9 | 9.9 |
+| 20 % | 1000 | 7.4 | 7.2 | 6.4 |
+| 30 % | 300 | 14.0 | 12.6 | 12.4 |
+| 30 % | 500 | 10.0 | 9.4 | 8.8 |
+| 30 % | 1000 | 6.4 | 6.2 | 5.7 |
+
+Measurements differ. A [handbook formula](https://www.ioffe.ru/SVA/NSM/Semicond/SiGe/thermal.html) after Stohr & Klemm gives 6.3 and 7.1 W/(m K) at 300 K for 20 and 30 %
+germanium, about half of our values or less.
+
+Two things set the result, and the forces between the atoms are not one of them: replacing silicon's forces by a mean of silicon's and germanium's changes the
+conductivity by 1 to 2 %.
+
+- *Random places of the atoms.* The usual calculation gives all atoms the mean mass and adds the scattering by the mass difference. In a cell of 16 atoms with the
+  masses in random places, slow phonons also scatter each other more often: 1.6 to 2.5 times in Si₀.₈Ge₀.₂ at 0.7 to 1.7 THz. [Garg et al. (2011)](https://doi.org/10.1103/PhysRevLett.106.045901)
+  found a factor of about 2 for their slowest phonons in Si₀.₃Ge₀.₇. The rate of slow phonons is proportional to the square of the frequency, and the table uses
+  this law also below 0.7 THz, where no cell was calculated. These phonons carry about 65 % of the heat at 300 K.
+- *The slowest phonons.* At 300 K, 77 % of the heat is carried below 1 THz. A mesh of wave vectors misses part of it. The tables add finer points near the
+  centre of the Brillouin zone, and agree with the integral for sound waves.
+
 **Doped silicon-germanium.** Lattice conductivity of Si₀.₈Ge₀.₂ with 2.6 × 10²⁰ cm⁻³ phosphorus, 10²⁰ cm⁻³ electrons and grains of 1.8 µm, against the
-calculation that [White & Klemens (1992)](https://core.ac.uk/download/235715549.pdf) made for a measured sample. The exact number of electrons changes our values by less than 5 %.
+calculation that [White & Klemens (1992)](https://core.ac.uk/download/235715549.pdf) made for a measured sample. With 1.3 × 10²⁰ cm⁻³ electrons, our values are 2 to 3 % lower.
 
 | Temperature (K) | ThermoElectric (W/(m K)) | Published |
 |---|---|---|
 | 300 | 4.5 | 4.7 |
 | 500 | 4.4 | 3.8 |
 | 700 | 4.3 | 3.3 |
-| 1000 | 4.1 | 2.9 |
+| 1000 | 4.0 | 2.9 |
 
-The alloy is calculated with the forces between silicon atoms, which is one reason why it conducts too well when hot.
+Our values stay about 40 % above the published model when hot. Neither the forces between the atoms nor their random places explain this. The undoped
+alloy is only about 15 % above the measured values at 1000 K, so most of the difference comes with the dopants or the grains.
 
 **Porous silicon and films at 300 K.** Rough, elastic walls. "Walk" is the random walk through a periodic array, with its standard error.
 
 | Structure | Formula | Walk | Published |
 |---|---|---|---|
-| spheres of 4 nm radius, 5 % | 30 | 31 ± 1 | as low as about 30 W/(m K), [arXiv:2008.05107](https://arxiv.org/abs/2008.05107) |
-| film of 250 nm, closed | 69 | 69 ± 2 | measured: lower than the bulk by nearly a factor of two, [arXiv:1912.06211](https://arxiv.org/abs/1912.06211) |
-| the same film, holes of 280 nm at 400 nm | 21; 2.8 times below Fourier's law | 21; 2.8 times below | measured: a factor of 3 below Fourier's law |
+| spheres of 4 nm radius, 5 % | 30 | 30.4 ± 0.4 | as low as about 30 W/(m K), [arXiv:2008.05107](https://arxiv.org/abs/2008.05107) |
+| film of 250 nm, closed | 70 | 68 ± 1 | measured: lower than the bulk by nearly a factor of two, [arXiv:1912.06211](https://arxiv.org/abs/1912.06211) |
+| the same film, holes of 280 nm at 400 nm | 21; 2.9 times below Fourier's law | 21; 2.9 times below | measured: a factor of 3 below Fourier's law |
 | long round pores, 25 %, 10 nm apart | 5.5 | 6.2 ± 0.2 | calculated: about 5, [arXiv:1312.7849](https://arxiv.org/abs/1312.7849) |
-| film of 22 nm, holes 34 nm apart, 17 % | 12.6 | 12 | calculated: about 8; measured: about 2.9, both in arXiv:1312.7849 |
+| film of 22 nm, holes 34 nm apart, 17 % | 12.9 | 12 | calculated: about 8; measured: about 2.9, both in arXiv:1312.7849 |
 
 The last row shows a limit. Models that treat phonons as particles give several times the conductivity measured in the finest meshes. Damaged
 or amorphous walls are one proposed reason.
 
 **Grains in Si₀.₈Ge₀.₂.** Share of the lattice conductivity of the single crystal that is left, against Hosseini et al.,
-[Nanomaterials 11, 2591 (2021)](https://doi.org/10.3390/nano11102591), who used other force constants:
+[Nanomaterials 11, 2591 (2021)](https://doi.org/10.3390/nano11102591), who used the virtual crystal of AlmaBTE:
 
 | Grain size | Temperature | ThermoElectric | Paper |
 |---|---|---|---|
-| 200 nm | 300 K | 21 % | about 25 % |
-| 200 nm | 1100 K | 38 % | about 40 % |
-| 20 nm | 300 K | 9.9 % | below about 10 % |
-| 20 nm | 1100 K | 20 % | below about 20 % |
+| 200 nm | 300 K | 17 % | about 25 % |
+| 200 nm | 1100 K | 37 % | about 40 % |
+| 20 nm | 300 K | 8.2 % | below about 10 % |
+| 20 nm | 1100 K | 19 % | below about 20 % |
+
+Our shares are smaller at 300 K because the single crystal conducts better here: it includes phonons with mean free paths of up to a millimetre, which even large grains stop.
+For the single crystal at 1300 K, the paper has 5.4 W/(m K) and we have 6.3.
 
 **Shape of the pores.** Hosseini et al., [arXiv:2105.10613](https://arxiv.org/abs/2105.10613), describe long pores by a characteristic length $L_c$ over the
 spacing and the factor $S(0)$ of Fourier's law, which they fit to solutions of the Boltzmann equation. The formula used here has the same form, and

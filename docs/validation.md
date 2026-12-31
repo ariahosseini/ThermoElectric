@@ -146,9 +146,31 @@ Microscopy that shows where the particles sit would be a direct test.
 
 ## Gallium arsenide
 
-Polar and acoustic phonons in pure GaAs, parameters from the literature. The mobility at 300 K is 9200 cm²/Vs, against 8200 to 8900 measured
-(collected in [arXiv:1608.03514](https://arxiv.org/abs/1608.03514)). At 77 K the model gives about 500 000 cm²/Vs, twice the lattice mobility of 240 000 that Wolfe,
-Stillman & Lindley, J. Appl. Phys. 41, 3088 (1970), derived from measurements, because piezoelectric scattering is not included.
+Polar, acoustic and piezoelectric phonons in pure GaAs, parameters from the literature. The mobility at 300 K is 8900 cm²/Vs, against 8200 to 8900 measured
+(collected in [arXiv:1608.03514](https://arxiv.org/abs/1608.03514)). At 77 K the model gives 298 000 cm²/Vs, 24 % above the lattice mobility of 240 000 that Wolfe,
+Stillman & Lindley, J. Appl. Phys. 41, 3088 (1970), calculated for their purest samples. Without piezoelectric scattering it would be 500 000.
+
+## Lead telluride
+
+n-type PbTe with polar and acoustic phonons and ionized impurities. All parameters come from the first-principles study of
+[Cao et al. (2018)](https://arxiv.org/abs/1809.03799); nothing is fitted. Measured mobilities are Hall mobilities, which that study puts at 0.9 times the drift mobility given here.
+
+| Electrons, temperature | ThermoElectric (cm²/Vs) | The same without screening | Published |
+|---|---|---|---|
+| light doping, 200 K | 3150 | 3150 | measured: 5000 |
+| light doping, 300 K | 1820 | 1820 | measured: 1900 |
+| light doping, 400 K | 1210 | 1210 | measured: 950 |
+| 10¹⁹ cm⁻³, 300 K | 2800 | 1850 | measured: 1335 to 1550; calculated by Cao et al.: 1569 (Hall) |
+
+The measured values for light doping are the fit $1900\thinspace(T/300)^{-2.4}$ in the [thesis of M. Wagner](https://www.iue.tuwien.ac.at/phd/mwagner/node66.html), TU Wien, which cites Allgaier
+for 1900. Our mobility falls more slowly, as $T^{-1.4}$, so the agreement at 300 K does not hold at other temperatures.
+
+At 10¹⁹ cm⁻³ the model gives about twice the measured mobility. We tested these causes:
+
+- *Screening* is the main one. The usual formula with phonons of a fixed frequency gives about 3500. With the softer phonons that go with screening, it is 2800, and without any
+  screening 1850. Cao et al. find a weak effect of screening. Why ours is stronger is open.
+- *Elongated valleys* change the mobility by less than 5 %.
+- *Coupling of short range* to the optical phonons is very small according to Cao et al., and is left out here.
 
 ## Heat carried by the lattice
 
@@ -271,7 +293,8 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Impurity mobility | Sanborn, Allen & Mahan (1992), Fig. 2, within 16 % |
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
 | Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7; average over directions equal to random orientation; long round pores against the full solution |
-| Polar optical phonons | closed formula for the rate in a parabolic band; direct integration over angles; Fröhlich mobility at low temperature; elastic limit for soft phonons; Onsager relation between the Seebeck and Peltier effects |
+| Polar optical phonons | closed formula for the rate in a parabolic band; direct integration over angles; Fröhlich mobility at low temperature; elastic limit for soft phonons; thermal motion of the ions for screened phonons; separate elastic solution for ellipsoidal valleys; Onsager relation between the Seebeck and Peltier effects |
+| Piezoelectric phonons | formula and constants of Wolfe et al. (1970), within 0.1 %; direct integration over angles with screening |
 | Phonons scattered by carriers and dopants | closed form for a spherical parabolic valley (Ziman); sum over electron states in the six ellipsoidal valleys; Rayleigh limit for point defects |
 | Lattice conductivity with pores | Fourier's law for large pores (exact strength of a square and a triangle); first correction by far walls, integrated over directions; random walk against the Fuchs–Sondheimer solution for films; the comparisons above |
 | Electrons and holes | charge neutrality; closed form for symmetric nondegenerate bands; one band at low temperature; the comparisons above |

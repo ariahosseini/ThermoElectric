@@ -22,6 +22,10 @@ class Mechanism:
         """Pairs (energy shift in eV, rate in 1/s times the mean cosine of the angle), one for each final energy. Usually none."""
         return ()
 
+    def axes(self, state):
+        """In ellipsoidal valleys, (rate, transfers) for the current along and across the axis. None if they are equal."""
+        return None
+
     def lifetime(self, state):
         """Momentum-relaxation time in s."""
         with np.errstate(divide="ignore"):

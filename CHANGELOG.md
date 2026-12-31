@@ -7,7 +7,9 @@
 - `PhononSpectrum.with_dopants`: phonons scattered by dopant atoms and by free carriers, for the lattice thermal conductivity and $ZT$ of doped
   silicon and silicon-germanium. Also `with_carriers`, `with_point_defects`, `with_scattering` for a rate of your own, and `dopant_variance`.
 - `PolarOpticalPhonons`: Fröhlich scattering with screening and nonparabolic bands. These phonons have no relaxation time, so
-  `TransportModel` solves the Boltzmann equation over all energies when a mechanism defines `transfers`. `gallium_arsenide` is ready to use.
+  `TransportModel` solves the Boltzmann equation over all energies when a mechanism defines `transfers`. Screening also makes the phonons
+  softer, and elongated valleys are treated as such. `gallium_arsenide` and `lead_telluride` are ready to use.
+- `PiezoelectricPhonons`: scattering by the field of acoustic phonons in crystals such as GaAs.
 - `PorousLattice`: lattice thermal conductivity of a crystal with pores of the shapes that also scatter electrons, and of films with holes,
   from a closed formula or from a random walk of phonons that solves the Boltzmann equation for a periodic array.
 - `PhononSpectrum`, `silicon_phonons` and `silicon_germanium_phonons`: how much heat each phonon mean free path carries, from first

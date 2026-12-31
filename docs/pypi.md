@@ -28,7 +28,7 @@ model.with_(particles).solve(600, 1e26).seebeck
 ## What it covers
 
 - Silicon and silicon-germanium, and any material with a nonparabolic or tabulated band
-- Acoustic, intervalley and polar optical phonons, ionized impurities, alloy disorder, grain boundaries, pores and inclusions
+- Acoustic, intervalley, polar optical and piezoelectric phonons, ionized impurities, alloy disorder, grain boundaries, pores and inclusions
 - The barrier of an inclusion once the Fermi levels line up, from Poisson's equation
 - Long parallel pores and pores with a fixed orientation, for any direction of the current
 - Scattering by inclusions on ellipsoidal energy surfaces, as in silicon

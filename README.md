@@ -401,11 +401,23 @@ pbte.solve(temperature=300, density=1e25).seebeck * 1e6                         
 
 ![Mobility of cold GaAs, and of PbTe against the density of electrons](docs/images/readme_compounds.png)
 
-*Left: the circle is the purest sample of Wolfe et al. (1970). Right: parameters from [first principles](https://arxiv.org/abs/1809.03799), nothing fitted. The circle is the measured mobility
-of [lightly doped PbTe](https://www.iue.tuwien.ac.at/phd/mwagner/node66.html), drawn at an arbitrary low density. The bar shows Hall mobilities at 10¹⁹ cm⁻³ as collected in that study.*
+*Left: the circle is the purest sample of Wolfe et al. (1970). Right: parameters from [first principles](https://arxiv.org/abs/1809.03799). The left circle is the measured mobility of
+[lightly doped PbTe](https://www.iue.tuwien.ac.at/phd/mwagner/node66.html), drawn at an arbitrary low density. The bar and the right circle are measured Hall mobilities from that
+study, divided by its Hall factor of 0.9; the circle is read from its figure.*
 
-Lightly doped PbTe comes out close to the measured mobility. With many electrons the model conducts too well: they screen the phonons, but measured mobilities do not rise.
-`PolarOpticalPhonons(screening=False)` is closer to them. Compare both when you study heavily doped PbTe.
+Lightly doped PbTe comes out close to the measured mobility at 300 K. With many electrons the model conducts too well, by 1.8 times at 10¹⁹ cm⁻³. The screening is not to blame: it agrees
+within 4 % with a calculation in which the electrons follow the moving lattice
+([`examples/polar_screening.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/polar_screening.py)). The scattering that is missing grows with the temperature
+and with the number of electrons, as acoustic phonons do. So for heavily doped PbTe, use an acoustic potential fitted to measurements:
+
+```python
+fitted = te.lead_telluride(300).with_(acoustic_deformation_potential=22, valence_deformation_potential=22)
+pbte = te.TransportModel(fitted, [te.PolarOpticalPhonons(), te.AcousticPhonons(), te.IonizedImpurities()])
+pbte.solve(temperature=300, density=1e25).mobility * 1e4                                       # 1510 cm^2/(V s)
+```
+
+This one number gives the measured mobility at 10¹⁹ cm⁻³ within 15 % from 100 to 300 K. It is at the upper end of the 12 to 22 eV that others fitted, but three times the first-principles
+value, so it stands for scattering that is not understood. The [validation page](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#lead-telluride) shows what we ruled out.
 
 ### Piezoelectric scattering
 
@@ -1006,7 +1018,7 @@ acoustic phonons.*
 | The same with one parameter fitted to the conductivity | rms error 11 % for the conductivity (fitted) and 15 % for the Seebeck coefficient (predicted) |
 | Si₀.₇Ge₀.₃ at three doping levels, one alloy potential fitted | rms error 10 % for 15 conductivities; Seebeck coefficients predicted within 8 % |
 | GaAs without impurities, nothing fitted | 8900 cm²/Vs at 300 K, against 8200 to 8900 measured; 24 % above the published lattice mobility at 77 K |
-| n-type PbTe at 300 K, nothing fitted | 1820 cm²/Vs when lightly doped, against 1900 measured; 2800 at 10¹⁹ cm⁻³, about twice the measured value |
+| n-type PbTe at 300 K, nothing fitted | 1820 cm²/Vs when lightly doped, against 1900 measured; 2800 at 10¹⁹ cm⁻³, 1.8 times the measured value |
 | Lattice conductivity of pure silicon, 400–1200 K, nothing fitted | within 3 % up to 600 K, 11 % too high at 800 K and 20 % at 1200 K |
 | Lattice conductivity of undoped Si₀.₈Ge₀.₂ and Si₀.₇Ge₀.₃, 300–1000 K, nothing fitted | 12 to 17 % above a fit to measurements for a large crystal, 2 to 12 % for one of 1 mm; another set is about half |
 | Lattice conductivity of doped silicon at 300 K, nothing fitted | 10²⁰ cm⁻³ phosphorus takes 41 %, against 40 % from first principles; within 8 % of two measurements, but 30 to 65 % above a third one at 373 to 673 K |

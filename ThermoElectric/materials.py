@@ -207,6 +207,10 @@ def lead_telluride(temperature=300.0):
     two-band Kane model the masses grow with the gap, and the nonparabolicity is one over the gap. So this function needs the
     temperature: make one material for each. The acoustic potential of 6.6 eV gives the average over all directions and the
     three acoustic branches for their dilatation and shear potentials, 0.37 and 7.03 eV, with the elastic constants.
+
+    With more than about 1e18 electrons per cm^3, these parameters give a mobility well above the measured one. An acoustic
+    potential of 22 eV, fitted to measurements at 1e19 per cm^3, corrects that:
+    ``.with_(acoustic_deformation_potential=22, valence_deformation_potential=22)``.
     """
     gap = 0.237 + 2.9e-4 * float(temperature)
     grown = gap / 0.237

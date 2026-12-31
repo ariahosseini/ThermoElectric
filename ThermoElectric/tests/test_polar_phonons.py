@@ -90,6 +90,14 @@ def test_screening_against_the_thermal_motion_of_the_lattice():
     assert te.PolarOpticalPhonons().rate(s)[i] == pytest.approx(exact, rel=5e-3)
 
 
+@pytest.mark.parametrize("density, mass, exact", [(1e24, 0.0912, 2552), (1e25, 0.0912, 3715), (1e26, 0.15, 2608)])
+def test_screening_against_electrons_that_follow_the_moving_lattice(density, mass, exact):
+    """The mobility with the full dielectric function of electrons and lattice, from examples/polar_screening.py."""
+    material = te.lead_telluride(300).with_(band=te.EllipsoidalBand(mass, mass, 4))
+    r = te.TransportModel(material, te.PolarOpticalPhonons()).solve(300.0, density)
+    assert r.mobility * 1e4 == pytest.approx(exact, rel=0.04)
+
+
 # ------------------------------------------------------------------ elongated valleys
 def test_elongated_valleys_against_the_elastic_solution():
     """Soft phonons scatter elastically, which the separate code for inclusions in ellipsoidal valleys also solves."""
@@ -121,6 +129,14 @@ def test_lead_telluride_against_measurements():
     """Lightly doped, 300 K: 1900 cm^2/Vs (Allgaier, quoted in the thesis of M. Wagner, TU Wien, Sec. 5.4)."""
     r = te.TransportModel(te.lead_telluride(300), [te.PolarOpticalPhonons(), te.AcousticPhonons()]).solve(300.0, 1e22)
     assert r.mobility * 1e4 == pytest.approx(1900, rel=0.1)
+
+
+@pytest.mark.parametrize("temperature, hall", [(100, 7800), (150, 4700), (200, 2850), (300, 1442)])
+def test_heavily_doped_lead_telluride_with_a_fitted_potential(temperature, hall):
+    """1e19 per cm^3: Allgaier & Scanlon (1958), read from Fig. 4 of arXiv:1809.03799, with its Hall factor of 0.9."""
+    material = te.lead_telluride(temperature).with_(acoustic_deformation_potential=22, valence_deformation_potential=22)
+    model = te.TransportModel(material, [te.PolarOpticalPhonons(), te.AcousticPhonons(), te.IonizedImpurities()])
+    assert 0.9 * model.solve(temperature, 1e25).mobility * 1e4 == pytest.approx(hall, rel=0.16)
 
 
 @pytest.mark.parametrize("density", [1e21, 1e24])

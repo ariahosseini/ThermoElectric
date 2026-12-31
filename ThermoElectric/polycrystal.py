@@ -11,6 +11,9 @@ over or through it, and exchange energy with the lattice before they meet the ne
    .. math:: K(E) = \frac{D\,\langle|v_n|\rangle}{2}\,
              \frac{\bar{\mathcal T}}{1-\bar{\mathcal T}}\left(-\frac{\partial f}{\partial E}\right)
 
+   Collisions inside a barrier of width w add the resistance w / G_b - w / G to 1 / K. G_b is the conductance of the crystal at
+   the kinetic energy that electrons have left in the barrier.
+
 3. **The grain** (:class:`PolycrystalModel`). Between two boundaries at a distance L, electrons diffuse and exchange energy with
    phonons. With G(E) = D v^2 tau / 3 (-df/dE) and the exchange operator M, the departure chi(E, x) from local equilibrium obeys
 
@@ -33,6 +36,7 @@ from .transport import TransportResult, coefficients
 
 STEP = 5                    # every fifth point of the energy grid is enough here: 401 of 2001
 SLICES = 32                 # flat steps that represent a curved barrier
+EDGE = 2.5                  # how far electrons reach into the edges of a barrier; the tests solve the wave equation for this
 TINY = 1e-14                # smallest conductance kept, relative to the largest
 
 
@@ -82,8 +86,29 @@ class GrainBarrier:
         x = (np.arange(SLICES) + 0.5) / SLICES * 2 - 1
         return self.height * (1 - np.abs(x)) ** 2, self.width / SLICES
 
-    def transmission(self, band, energy, order=32):
-        """Probability to pass, averaged over the directions of flight and the orientations of the boundary."""
+    def collisions(self, band, energy, conductance):
+        """Resistance in m per ``conductance`` that collisions inside the barrier add to those in the same length of the grain.
+
+        ``conductance`` gives D v^2 tau / 3 at a kinetic energy in eV. Electrons above the barrier have only the kinetic energy
+        E - V there. Waves also reach a short way into the edges of the barrier, which keeps the resistance finite at its top.
+        """
+        e = np.maximum(np.atleast_1d(np.asarray(energy, dtype=float)), 1e-9)
+        heights, thickness = self.profile()
+        if self.height == 0:
+            return np.zeros(e.size)
+        reach = EDGE * HBAR_J * np.sqrt(self.height / (2 * band.conductivity_mass * M_E * Q)) / self.width
+        out = np.zeros(e.size)
+        for v in heights:
+            above = e > v
+            out[above] += thickness / conductance(e[above] - v + reach * v / self.height)
+            out[above] -= thickness / conductance(e[above])
+        return np.maximum(out, 0)
+
+    def transmission(self, band, energy, order=32, added=0.0):
+        """Probability to pass, averaged over the directions of flight and the orientations of the boundary.
+
+        ``added`` is a resistance in units of that of a contact which lets every electron pass: T becomes T / (1 + added T).
+        """
         if not isinstance(band, EllipsoidalBand):
             raise ValueError("GrainBarrier needs an EllipsoidalBand; for others pass an object with transmission(band, energy)")
         e = np.maximum(np.atleast_1d(np.asarray(energy, dtype=float)), 1e-9)
@@ -103,7 +128,8 @@ class GrainBarrier:
                 c, s = np.cos(inside * thickness), np.sin(inside * thickness)
                 wave, slope = wave * c - slope * s / inside, slope * c + wave * inside * s
             passed += part * (4 / np.abs(wave + slope / (1j * outside)) ** 2 @ weight)
-        out = 1 - self.coverage * (1 - np.clip(passed, 0, 1))
+        passed = np.clip(passed, 0, 1)
+        out = 1 - self.coverage * (1 - passed / (1 + added * passed))
         return out if np.ndim(energy) else float(out[0])
 
 
@@ -139,13 +165,16 @@ class PolycrystalModel:
     model : TransportModel
         The crystal inside the grains. Leave ``GrainBoundaries`` and ``BoundaryPotential`` out, or the boundaries count twice.
     grain_size : float
-        Mean distance between two boundaries along the current, m.
+        Mean distance between two boundaries along the current, from the middle of one barrier to the middle of the next, m.
     boundary : GrainBarrier or callable
         The barrier, or a function of the carrier state that returns one. An object with ``transmission(band, energy)`` works too.
     energy_exchange : bool
         Let electrons exchange energy with phonons on their way through a grain. The mechanisms of ``model`` that define
         ``exchange`` do this: intervalley and polar optical phonons. Without it, every electron keeps its energy through the whole
         crystal, which gives the upper limit for energy filtering.
+    barrier_collisions : bool
+        Let electrons collide inside a :class:`GrainBarrier` as often as electrons with the same kinetic energy do in the grain.
+        Without it, only the reflection by the barrier counts, which holds for barriers much thinner than the mean free path.
     boundary_temperature_drop : float
         Share of the temperature difference that falls at the boundaries instead of inside the grains: R k / (L + R k), with the
         thermal boundary resistance R and the thermal conductivity k of the grains. It raises the Seebeck coefficient only; the
@@ -157,13 +186,15 @@ class PolycrystalModel:
     resolves the angles.
     """
 
-    def __init__(self, model, grain_size, boundary, energy_exchange=True, boundary_temperature_drop=0.0):
+    def __init__(self, model, grain_size, boundary, energy_exchange=True, boundary_temperature_drop=0.0,
+                 barrier_collisions=True):
         if grain_size <= 0:
             raise ValueError("grain_size must be positive")
         if not 0 <= boundary_temperature_drop < 1:
             raise ValueError("boundary_temperature_drop must be at least 0 and below 1")
         self.model, self.grain_size, self.boundary = model, grain_size, boundary
         self.energy_exchange, self.boundary_temperature_drop = energy_exchange, boundary_temperature_drop
+        self.barrier_collisions = barrier_collisions
 
     def _grain(self, state):
         """Energies, Simpson weights and the conductance of the grain on the coarser grid."""
@@ -174,13 +205,20 @@ class PolycrystalModel:
         inside = weight * self.model.kernel(state)[::STEP]
         return state.energy[::STEP], weight, np.maximum(inside, TINY * inside.max())
 
-    def _interface(self, state, energy, weight, largest):
+    def _interface(self, state, energy, weight, inside):
         """Conductance of one boundary at each energy."""
-        found = self.boundary if hasattr(self.boundary, "transmission") else self.boundary(state)
-        passed = np.clip(found.transmission(state.band, energy), 0, 1 - 1e-12)
-        speed = _normal_speed(state.band) * state.velocity[::STEP] / 2
-        out = weight * (state.dos * state.window)[::STEP] * speed / 2 * passed / (1 - passed)
-        return np.maximum(out, TINY * largest / self.grain_size)
+        found, band = self.boundary if hasattr(self.boundary, "transmission") else self.boundary(state), state.band
+        open_contact = state.dos[::STEP] * _normal_speed(band) * state.velocity[::STEP] / 4
+        added = {}
+        if self.barrier_collisions and hasattr(found, "collisions"):
+            flux = weight * (state.dos * state.velocity * state.window)[::STEP]
+            known = inside > 10 * TINY * inside.max()
+            path = inside[known] / flux[known]                  # v tau / 3
+            conductance = lambda e: band.dos(e) * band.velocity(e) * np.interp(e, energy[known], path)
+            added["added"] = open_contact * found.collisions(band, energy, conductance)
+        passed = np.clip(found.transmission(band, energy, **added), 0, 1 - 1e-12)
+        out = weight * state.window[::STEP] * open_contact * passed / (1 - passed)
+        return np.maximum(out, TINY * inside.max() / self.grain_size)
 
     def _exchange(self, state, energy, weight):
         """Symmetric matrix M: chi M chi is the rate at which phonons even out chi between two energies."""
@@ -203,7 +241,7 @@ class PolycrystalModel:
     def _response(self, state):
         """Matrix of the currents of charge and heat driven by a field and by a temperature gradient, in particles, eV and m."""
         energy, weight, inside = self._grain(state)
-        size, crossing = self.grain_size, self._interface(state, energy, weight, inside.max())
+        size, crossing = self.grain_size, self._interface(state, energy, weight, inside)
         g, one, excess = np.sqrt(inside), np.ones(energy.size), energy - state.fermi_level
         if self.energy_exchange:
             decay, modes = np.linalg.eigh(self._exchange(state, energy, weight) / np.outer(g, g))

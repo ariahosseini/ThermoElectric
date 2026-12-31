@@ -65,6 +65,66 @@ def test_coverage_and_errors():
         te.PolycrystalModel(SILICON, 1e-8, LAYER, boundary_temperature_drop=1)
 
 
+def passes_with_collisions(energy, height, width, path, shape="rectangular", n=25):
+    """Probability to pass a barrier in which electrons collide, from the wave equation at one energy; eV and nm.
+
+    An electron that collides starts again from the same place in a random direction. The level width follows from the waves
+    themselves (self-consistent Born approximation), which conserves the current. The crystal has the band ``SPHERE``.
+    """
+    unit = HBAR_J ** 2 / (2 * 0.3 * M_E * Q) * 1e18
+    hop, x = unit * (n / width) ** 2, (np.arange(n) + 0.5) / n * 2 - 1
+    potential = height * (1 - np.abs(x)) ** 2 if shape == "depletion" else np.full(n, height)
+    node, weight = np.polynomial.legendre.leggauss(48)
+    node, weight = (node + 1) / 2, weight / 2
+    along = np.r_[energy * node, energy + 1.5 * node ** 2]                  # energy of the motion along the barrier: open, closed
+    weight = np.r_[energy * weight, 3 * weight * node]
+    phase = np.arccos(1 - (energy - along) / (2 * hop) + 0j)
+    lead = -hop * np.exp(1j * np.where(phase.imag < 0, -phase, phase))
+    entry = np.where(along < energy, -2 * lead.imag, 0)
+    chain = hop * (np.eye(n, k=1) + np.eye(n, k=-1)) - np.diag(potential + 2 * hop)
+    system = (energy - along)[:, None, None] * np.eye(n) + chain + 0j
+    system[:, 0, 0] -= lead
+    system[:, -1, -1] -= lead
+    strength, level = unit * n / (path * width), np.full(n, 1e-3)
+    for _ in range(40):
+        waves = np.linalg.inv(system + 0.5j * np.diag(level))
+        level = (level - 2 * strength * weight @ np.einsum("eii->ei", waves).imag) / 2
+    reach = np.abs(np.linalg.inv(system + 0.5j * np.diag(level))) ** 2
+    first = level * np.einsum("e,ei->i", weight * entry, reach[:, :, 0]) / energy
+    again = strength * np.einsum("e,eij->ij", weight, reach) * level[:, None] / level
+    left, right = (strength * np.einsum("e,ei->i", weight * entry, reach[:, i]) / level for i in (0, -1))
+    np.testing.assert_allclose(again.sum(axis=0) + left + right, 1, atol=1e-4)
+    return (weight * entry ** 2 @ reach[:, 0, -1]) / energy + right @ np.linalg.solve(np.eye(n) - again, first)
+
+
+@pytest.mark.parametrize("height, width, path, shape", [(0.15, 5, 3, "rectangular"), (0.2, 8, 5, "rectangular"),
+                                                        (0.04, 5, 8, "rectangular"), (0.15, 8, 4, "depletion")])
+def test_collisions_inside_the_barrier(height, width, path, shape):
+    """Conductance and mean energy of an interface between crystals without collisions, against the wave equation."""
+    e = np.linspace(max(height - 0.12, 0.01), height + 0.3, 15)
+    barrier = te.GrainBarrier(height, width * 1e-9, shape)
+    conductance = lambda y: SPHERE.dos(y) * SPHERE.velocity(y) * path * 1e-9 / 3
+    # the grain has no collisions here, so its share is put back
+    added = SPHERE.dos(e) * SPHERE.velocity(e) / 4 * barrier.collisions(SPHERE, e, conductance)
+    slices, thickness = barrier.profile()
+    added += 3 / 4 * thickness / (path * 1e-9) * (e[:, None] > slices).sum(axis=1)
+    alone, model = barrier.transmission(SPHERE, e), barrier.transmission(SPHERE, e, added=added)
+    exact = np.array([passes_with_collisions(y, height, width, path, shape) for y in e])
+    weight = e / np.cosh((e - 0.1) / (2 * 0.043)) ** 2                       # Fermi level at 0.1 eV, 500 K
+    (g0, u0), (g1, u1), (g, u) = ((k.sum(), k @ e / k.sum()) for k in (weight * t / (1 - t) for t in (alone, model, exact)))
+    assert g1 == pytest.approx(g, rel=0.12)
+    assert u1 == pytest.approx(u, abs=0.008)
+    assert g0 > 1.5 * g                                                     # reflection alone lets too much through
+
+
+def test_collisions_change_only_thick_barriers():
+    solve = lambda barrier, inside: te.PolycrystalModel(SILICON, 50e-9, barrier, barrier_collisions=inside).solve(500, 3e26)
+    values = lambda barrier: [float(solve(barrier, inside).conductivity) for inside in (True, False)]
+    thin, thick = values(te.GrainBarrier(0.15, 0.3e-9)), values(te.GrainBarrier(0.15, 8e-9))
+    assert thin[0] == pytest.approx(thin[1], rel=0.01)
+    assert thick[0] < 0.95 * thick[1]
+
+
 # ---------------------------------------------------------------- limits of the grain
 def test_no_barrier_gives_the_crystal():
     crystal = SILICON.solve([300, 900], [1e24, 3e26])

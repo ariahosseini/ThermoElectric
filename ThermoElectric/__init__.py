@@ -26,6 +26,7 @@ from .lattice import PhononSpectrum, PorousLattice, dopant_variance, silicon_ger
 from .materials import (
     IntervalleyPhonon,
     Material,
+    SoftPhonon,
     gallium_arsenide,
     lead_telluride,
     silicon,
@@ -41,7 +42,7 @@ from .two_bands import TwoBandModel, TwoBandResult, two_band_silicon
 __version__ = "2.3.0"
 
 __all__ = ["AlignedBands", "Band", "CarrierState", "EllipsoidalBand", "FitResult", "FullBand", "IntervalleyPhonon",
-           "Material", "PhenomenologicalFilter", "PhononSpectrum", "PorousLattice", "SurfaceInclusions",
+           "Material", "PhenomenologicalFilter", "PhononSpectrum", "PorousLattice", "SoftPhonon", "SurfaceInclusions",
            "TabulatedBand", "TransportModel", "TransportResult", "TransportTensors", "TwoBandModel", "TwoBandResult",
            "align_sphere", "best_threshold", "bulk_silicon_model", "carrier_density", "carrier_state", "coefficients",
            "combine_bands", "constants", "datasets", "debye_length", "dopant_variance", "effective_medium",

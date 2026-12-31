@@ -214,3 +214,55 @@ def test_two_bands_and_missing_parameters():
         te.TransportModel(te.silicon(), te.PolarOpticalPhonons()).solve(300.0, 1e24)
     with pytest.raises(ValueError, match="static"):
         te.TransportModel(GAAS.with_(high_frequency_dielectric_constant=20.0), te.PolarOpticalPhonons()).solve(300.0, 1e24)
+
+
+# ------------------------------------------------------------------ soft phonons
+def test_soft_phonons_in_a_round_valley_against_the_closed_form():
+    """Equal mixing g and no dispersion: 1/tau = (2 pi / hbar) N_1 g^2 p^2 / 3 k_B T / (rho w^2)."""
+    phonon = te.SoftPhonon(energy=1e-4, velocity=0.0, reduced_density=2000.0, mixing=(1e10, 1e10))
+    material = te.lead_telluride(300).with_(band=te.EllipsoidalBand(0.07, 0.07, 4, 3.0), soft_phonon=phonon)
+    s = te.carrier_state(material, 300.0, 1e25)
+    i = np.searchsorted(s.energy, [0.03, 0.1, 0.3])
+    x = 3.0 * s.energy[i]
+    p2 = 4 * x * (1 + x) / (1 + 2 * x) ** 2
+    motion = Q * K_B * 300 / (2000.0 * (1e-4 * Q / HBAR_J) ** 2)
+    exact = 2 * np.pi * Q / HBAR_J * material.band.dos_per_valley(s.energy[i]) * 1e20 * p2 / 3 * motion
+    assert te.SoftOpticalPhonons().rate(s)[i] == pytest.approx(exact, rel=1e-3)
+
+
+def test_soft_phonons_against_the_matrices_of_the_two_band_model():
+    """Sum over spins with 4 x 4 matrices, integrated over all directions, in the elongated valleys of PbTe."""
+    material, energy = te.lead_telluride(300), 0.08
+    band, phonon = material.band, material.soft_phonon
+    x, y, z, unit = np.array([[[0, 1], [1, 0]], [[0, -1j], [1j, 0]], [[1, 0], [0, -1]], [[1, 0], [0, 1]]])
+    move = np.array([np.kron(y, x), -np.kron(x, x), np.kron(unit, y)])
+    along, across = phonon.mixing
+    mix = np.array([-across * np.kron(y, y), across * np.kron(x, y), along * np.kron(unit, x)])
+    half = 0.5 / band.alpha
+    c = half / (half + energy)
+
+    def filled(n):
+        return (np.eye(4) + c * np.kron(unit, z) + np.sqrt(1 - c ** 2) * np.einsum("...i,ijk->...jk", n, move)) / 2
+
+    node, weight = np.polynomial.legendre.leggauss(16)
+    c2, turn = (g.ravel() for g in np.meshgrid(node, (np.arange(24) + 0.5) * np.pi / 12, indexing="ij"))
+    after = np.array([np.sqrt(1 - c2 ** 2) * np.cos(turn), np.sqrt(1 - c2 ** 2) * np.sin(turn), c2]).T
+    scale = np.array(ellipsoid.scaled_axes(band))[[1, 1, 0]] * band.wavevector(energy)
+    expected = np.zeros(2)
+    for c1, part in zip(node, weight / 2):
+        before = np.array([np.sqrt(1 - c1 ** 2), 0, c1])
+        q = scale * (after - before)
+        size = np.linalg.norm(q, axis=1)
+        across_q = np.eye(3) - q[:, :, None] * q[:, None, :] / size[:, None, None] ** 2
+        m = np.einsum("nab,ibc,cd,jda->nij", filled(after), mix, filled(before), mix).real / 2
+        inner = np.einsum("nij,nij->n", m, across_q) * phonon.motion(size, 300.0) * np.repeat(weight, 24) / 48 * part
+        expected += [3 * c1 * inner @ (c1 - c2), 1.5 * before[0] * inner @ (before[0] - after[:, 0])]
+    s = te.carrier_state(material, 300.0, 1e25)
+    found = [np.interp(energy, s.energy, r) for r, _ in te.SoftOpticalPhonons().axes(s)]
+    assert found == pytest.approx(2 * np.pi * Q / HBAR_J * band.dos_per_valley(energy) * expected, rel=5e-3)
+
+
+def test_soft_phonons_need_a_two_band_valley():
+    parabolic = te.lead_telluride(300).with_(band=te.EllipsoidalBand(0.07, 0.07, 4))
+    with pytest.raises(ValueError, match="alpha"):
+        te.SoftOpticalPhonons().rate(te.carrier_state(parabolic, 300.0, 1e25))

@@ -1,10 +1,11 @@
 """Electron-phonon scattering."""
 import numpy as np
 
+from ..bands import EllipsoidalBand
 from ..carriers import screening_length
 from ..constants import EPS_0, HBAR, HBAR_J, K_B, Q
 from .base import Mechanism
-from .ellipsoid import is_ellipsoidal, scaled_axes
+from .ellipsoid import cubic_average, is_ellipsoidal, scaled_axes
 
 
 class AcousticPhonons(Mechanism):
@@ -243,4 +244,69 @@ class PiezoelectricPhonons(Mechanism):
         return 2 * np.pi / HBAR * strength * band.dos_per_valley(e) * inner.sum(axis=1)
 
 
-__all__ = ["AcousticPhonons", "IntervalleyPhonons", "PiezoelectricPhonons", "PolarOpticalPhonons", "ravich_factor"]
+class SoftOpticalPhonons(Mechanism):
+    r"""Soft transverse optical phonons in a nearly ferroelectric crystal with a small gap and strong spin-orbit coupling.
+
+    The phonon shifts the two sublattices against each other by u. This mixes the two band edges, which have opposite parity, and
+    in a two-band (Kane) valley it moves the energies apart for the two spins, like the Rashba effect in a polar crystal. The
+    squared matrix element between states of the same energy, summed over the final spin, is
+
+    .. math:: |M|^2 = \frac12\sum_{ij} g_i g_j\left[(p^2+\mathbf{p\cdot p'})\enspace\delta_{ij}-p_ip'_j-p_jp'_i\right]
+              \langle u_iu_j\rangle_q,\qquad p^2 = \frac{4\alpha E(1+\alpha E)}{(1+2\alpha E)^2}
+
+    Here g is the energy per length by which the shift mixes the band edges, along and across the axis of the valley. The vector p
+    has the direction of the wave vector in the coordinates in which the valley is a sphere. It vanishes at the band edge, where
+    symmetry forbids this scattering, and grows with the energy. The thermal motion :math:`\langle u_iu_j\rangle_q` has two
+    transverse directions and the frequency :math:`\omega_q^2=\omega_0^2+c^2q^2`.
+
+    The phonon energy must be small against k_B T, because the scattering is taken as elastic. The material needs ``soft_phonon``
+    (a :class:`~ThermoElectric.SoftPhonon`) and an ellipsoidal band with ``alpha`` = 1 / gap.
+    """
+
+    name = "soft optical phonons"
+
+    def rate(self, state):
+        along, across = self._rates(state)
+        return cubic_average(state.band, along, across)
+
+    def axes(self, state):
+        return [(rate, ()) for rate in self._rates(state)] if is_ellipsoidal(state.band) else None
+
+    @staticmethod
+    def _rates(state):
+        phonon, = state.material.need("soft_phonon")
+        band, alpha = state.band, getattr(state.band, "alpha", 0.0)
+        if not isinstance(band, EllipsoidalBand) or alpha <= 0:
+            raise ValueError("soft optical phonons need an ellipsoidal band with alpha = 1 / gap")
+        few = np.unique(np.append(np.arange(0, state.energy.size, 24), state.energy.size - 1))
+        e = state.energy[few]
+        k = np.maximum(band.wavevector(e), 1.0)[:, None]
+        node, weight = np.polynomial.legendre.leggauss(12)
+        turns = (np.arange(16) + 0.5) * np.pi / 8
+        c2, turn = (x.ravel() for x in np.meshgrid(node, turns, indexing="ij"))
+        s2 = np.sqrt(1 - c2 ** 2)
+        after = np.array([s2 * np.cos(turn), s2 * np.sin(turn), c2])                           # directions on the scaled sphere
+        axes, mixing = np.array(scaled_axes(band))[[1, 1, 0]], np.array(phonon.mixing)[[1, 1, 0]]
+        out = np.zeros((2, few.size))
+        for c, part in zip(node[6:], weight[6:]):                                              # c and -c are equivalent
+            s = np.sqrt(1 - c ** 2)
+            before = np.array([s, 0.0, c])
+            change = axes[:, None] * (after - before[:, None])                                 # q / k
+            size = np.sum(change ** 2, axis=0)
+            inside = change / np.sqrt(size)                                                    # direction of q
+            # sum over i, j with the projector on the two transverse directions, delta_ij - q_i q_j / q^2
+            gb, ga = mixing * before, mixing[:, None] * after
+            square = np.sum(mixing[:, None] ** 2 * (1 - inside ** 2), axis=0) * (1 + before @ after)
+            square -= 2 * (np.sum(gb[:, None] * ga, axis=0) - (gb @ inside) * np.sum(ga * inside, axis=0))
+            motion = phonon.motion(k * np.sqrt(size), state.temperature)
+            inner = square / 2 * motion * np.repeat(weight, turns.size) / 2 / turns.size
+            out += part * np.array([3 * c * inner @ (c - c2), 1.5 * s * inner @ (s - after[0])])
+        x = alpha * e
+        out *= 2 * np.pi / HBAR * band.dos_per_valley(e) * 4 * x * (1 + x) / (1 + 2 * x) ** 2
+        # rate / E^(3/2) is smooth
+        scale = np.maximum(state.energy, 1e-12) ** 1.5
+        return [np.interp(state.energy, e, y / scale[few]) * scale for y in out]
+
+
+__all__ = ["AcousticPhonons", "IntervalleyPhonons", "PiezoelectricPhonons", "PolarOpticalPhonons", "SoftOpticalPhonons",
+           "ravich_factor"]

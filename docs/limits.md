@@ -32,6 +32,7 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | `PolarOpticalPhonons`, `PiezoelectricPhonons` in tabulated bands | valleys are taken as spheres with the same number of states | read results for such materials as estimates |
 | `PolarOpticalPhonons`: heavy doping | screening is static. It agrees within 4 % with electrons that follow the moving lattice for the parameters of PbTe, but was not tested for others | run `examples/polar_screening.py` with your parameters |
 | `lead_telluride` with more than about 10¹⁸ cm⁻³ electrons | scattering is missing that grows with temperature and doping. At 10¹⁹ cm⁻³ and 300 K the mobility is 1.8 times the measured one | use an acoustic potential of 22 eV, fitted to measurements (see its docstring) |
+| `SoftOpticalPhonons` | elastic, for phonons far below $k_BT$; a two-band model of the valley | use above about 80 K in PbTe |
 | `lead_telluride` away from 300 K | the mobility of lightly doped crystals falls as $T^{-1.4}$, measured ones as about $T^{-2.4}$ | fit a parameter to your sample |
 | `gallium_arsenide` above about 500 K | electrons also occupy the L valleys | combine the valleys with `combine_bands` |
 | Ideal filtering with polar optical phonons | carriers below the threshold still pass momentum to those above | read the bound as approximate |

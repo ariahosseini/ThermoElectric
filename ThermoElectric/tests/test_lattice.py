@@ -67,6 +67,7 @@ def test_phono3py_file(tmp_path):
         f["temperature"], f["mesh"] = [300.0, 400.0], [2, 1, 1]
         f["gamma"] = np.array([[[0.1, 0.0]], [[0.2, 0.0]]])                       # THz
         f["gamma_isotope"] = np.array([[0.1, 0.0]])
+        f["frequency"], f["weight"] = np.array([[4.0, 9.0]]), [1]
         f["group_velocity"] = np.array([[[30.0, 40.0, 0.0], [0.0, 0.0, 0.0]]])    # THz Angstrom
         f["mode_kappa"] = np.full((2, 1, 2, 6), 6.0) * np.array([1, 0])[None, None, :, None]
     s = te.PhononSpectrum.from_phono3py(tmp_path / "kappa.hdf5", 310)

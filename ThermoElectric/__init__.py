@@ -22,7 +22,7 @@ from .fullband import (
     silicon_pseudopotential,
     transport_tensors,
 )
-from .lattice import PhononSpectrum, PorousLattice, silicon_germanium_phonons, silicon_phonons
+from .lattice import PhononSpectrum, PorousLattice, dopant_variance, silicon_germanium_phonons, silicon_phonons
 from .materials import (
     IntervalleyPhonon,
     Material,
@@ -43,9 +43,9 @@ __all__ = ["AlignedBands", "Band", "CarrierState", "EllipsoidalBand", "FitResult
            "Material", "PhenomenologicalFilter", "PhononSpectrum", "PorousLattice", "SurfaceInclusions",
            "TabulatedBand", "TransportModel", "TransportResult", "TransportTensors", "TwoBandModel", "TwoBandResult",
            "align_sphere", "best_threshold", "bulk_silicon_model", "carrier_density", "carrier_state", "coefficients",
-           "combine_bands", "constants", "datasets", "debye_length", "effective_medium", "fermi_dirac",
-           "fermi_integral", "fermi_level", "fermi_window", "fit_conductivity", "gallium_arsenide", "ideal_filtering",
-           "io", "published", "screening_length", "silicon", "silicon_carbide", "silicon_germanium",
+           "combine_bands", "constants", "datasets", "debye_length", "dopant_variance", "effective_medium",
+           "fermi_dirac", "fermi_integral", "fermi_level", "fermi_window", "fit_conductivity", "gallium_arsenide",
+           "ideal_filtering", "io", "published", "screening_length", "silicon", "silicon_carbide", "silicon_germanium",
            "silicon_germanium_phonons", "silicon_holes", "silicon_overlap", "silicon_phonons",
            "silicon_pseudopotential", "total_density", "transport_tensors", "two_band_silicon", *_scattering]
 

@@ -16,7 +16,7 @@ transport equation in the relaxation-time approximation for that array. Use it t
 Phonons are treated as particles. This holds while pores and their distances are larger than the wavelengths that carry
 the heat, a few nanometres in silicon at room temperature.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 
 import numpy as np
@@ -24,6 +24,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import LinearOperator, cg
 
 from . import effective_medium
+from .constants import HBAR, K_B, Q
 from .datasets import path as data_path
 
 AXES = {"x": 0, "y": 1, "z": 2}
@@ -31,9 +32,48 @@ SHAPES = ("sphere", "box", "cylinder", "prism", "right prism")
 
 
 # ------------------------------------------------------------------ phonons of the crystal
+#: Atomic masses in g/mol, and tetrahedral covalent radii in Angstrom (Pauling).
+ATOMS = {"Si": (28.0855, 1.17), "Ge": (72.63, 1.22), "B": (10.81, 0.88), "Al": (26.982, 1.26), "Ga": (69.723, 1.26),
+         "P": (30.974, 1.10), "As": (74.922, 1.18), "Sb": (121.76, 1.36)}
+
+#: Weight of the strain around an impurity atom against its mass difference. Asheghi et al., J. Appl. Phys. 91, 5079 (2002),
+#: use 31 for boron and phosphorus in silicon (from their Table II); Vining (1991) uses 39 for silicon-germanium.
+STRAIN = 31.0
+
+_MODES = ("frequency", "wave_number", "speed", "states", "branch")
+
+
+def dopant_variance(element, density, material):
+    r"""Strength with which dopant atoms scatter phonons, for :meth:`PhononSpectrum.with_point_defects`.
+
+    .. math:: \Gamma = c\left[\left(\frac{\Delta M}{M}\right)^2 + 31\left(\frac{\Delta R}{R}\right)^2\right]
+
+    c is the share of the atoms that are dopants, M the mass and R the covalent radius. In an alloy, M and R are the averages of
+    the host.
+
+    Parameters
+    ----------
+    element : str
+        "B", "Al", "Ga", "P", "As" or "Sb".
+    density : float
+        Dopant atoms per volume, 1/m^3, whether ionized or not.
+    material : Material
+        Host with the structure of diamond. ``lattice_constant`` and ``alloy_fraction`` (germanium) are used.
+    """
+    if element not in ATOMS:
+        raise ValueError(f"unknown dopant {element!r}; choose from {', '.join(ATOMS)}")
+    a, = material.need("lattice_constant")
+    host = (1 - material.alloy_fraction) * np.array(ATOMS["Si"]) + material.alloy_fraction * np.array(ATOMS["Ge"])
+    mass, radius = np.array(ATOMS[element]) / host - 1
+    return density * a ** 3 / 8 * (mass ** 2 + STRAIN * radius ** 2)
+
+
 @dataclass(frozen=True)
 class PhononSpectrum:
     """Lattice thermal conductivity, split by the mean free path of the phonons.
+
+    The first three fields are enough for pores and grains. The others describe the phonons themselves. Dopants need them, because
+    dopants stop some frequencies more than others.
 
     Parameters
     ----------
@@ -43,11 +83,22 @@ class PhononSpectrum:
         Part of the lattice thermal conductivity that these phonons carry, W/(m K). The sum is the conductivity of the crystal.
     temperature : float
         K.
+    frequency, wave_number, speed : array, optional
+        Hz, 1/m (from the centre of the Brillouin zone) and m/s (group velocity).
+    states : array, optional
+        Density of phonon states of all branches at this frequency, normalized so that its integral over the frequency is 1, 1/Hz.
+    branch : array of int, optional
+        1 and 2 for transverse acoustic, 3 for longitudinal acoustic, and higher numbers for optical phonons.
     """
 
     mean_free_path: np.ndarray
     conductivity: np.ndarray
     temperature: float = np.nan
+    frequency: np.ndarray | None = None
+    wave_number: np.ndarray | None = None
+    speed: np.ndarray | None = None
+    states: np.ndarray | None = None
+    branch: np.ndarray | None = None
 
     def __post_init__(self):
         path, part = (np.atleast_1d(np.asarray(x, dtype=float)) for x in (self.mean_free_path, self.conductivity))
@@ -56,6 +107,13 @@ class PhononSpectrum:
         order = np.argsort(path)
         object.__setattr__(self, "mean_free_path", path[order])
         object.__setattr__(self, "conductivity", part[order])
+        for name in _MODES:
+            value = getattr(self, name)
+            if value is not None:
+                value = np.atleast_1d(np.asarray(value))
+                if value.shape != path.shape:
+                    raise ValueError(f"{name} needs one number for each mean free path")
+                object.__setattr__(self, name, value[order])
 
     @property
     def total(self):
@@ -67,16 +125,132 @@ class PhononSpectrum:
         steps = np.concatenate([[0], np.cumsum(self.conductivity)])
         return steps[np.searchsorted(self.mean_free_path, mean_free_path, side="right")]
 
+    # -------------------------------------------------------------- more scattering
+    def _need(self, *names):
+        missing = [n for n in names if getattr(self, n) is None]
+        if missing:
+            raise ValueError(f"this spectrum has no {', '.join(missing)}, which this kind of scattering needs")
+        return [getattr(self, n) for n in names]
+
+    def with_scattering(self, rate):
+        """The same crystal with one more way to scatter phonons: ``rate`` in 1/s for each entry of ``frequency``."""
+        speed, = self._need("speed")
+        return self._shorter(1 / (1 + self.mean_free_path * np.asarray(rate) / speed))
+
+    def _shorter(self, factor):
+        return replace(self, mean_free_path=self.mean_free_path * factor, conductivity=self.conductivity * factor)
+
     def with_grains(self, size):
         """The same crystal with grains of this size (m), whose boundaries scatter all phonons: 1/L' = 1/L + 1/size."""
-        shorter = 1 / (1 + self.mean_free_path / size)
-        return PhononSpectrum(self.mean_free_path * shorter, self.conductivity * shorter, self.temperature)
+        return self._shorter(1 / (1 + self.mean_free_path / size))
+
+    def with_dopants(self, carriers, element, density=None):
+        """The same crystal, doped: its phonons are scattered by the dopant atoms and by the free carriers.
+
+        Parameters
+        ----------
+        carriers : CarrierState
+            From ``model.state(temperature, density)``, at the temperature of this spectrum.
+        element : str
+            "P", "As" or "Sb" for electrons, "B", "Al" or "Ga" for holes.
+        density : float, optional
+            Dopant atoms per volume, 1/m^3. By default there is one for each carrier.
+
+        Examples
+        --------
+        >>> import ThermoElectric as te
+        >>> electrons = te.bulk_silicon_model().state(300, 1e26)
+        >>> doped = te.silicon_phonons(300).with_dopants(electrons, "P")
+        >>> 0.5 < doped.total / te.silicon_phonons(300).total < 0.7
+        True
+        """
+        atoms = dopant_variance(element, carriers.density if density is None else density, carriers.material)
+        rate = self.point_defect_rate(atoms) + self.carrier_rate(carriers)
+        return self.with_scattering(rate)
+
+    def with_point_defects(self, variance):
+        """The same crystal with foreign atoms of this mass variance, see :meth:`point_defect_rate`."""
+        return self.with_scattering(self.point_defect_rate(variance))
+
+    def with_carriers(self, carriers):
+        """The same crystal with free electrons or holes, see :meth:`carrier_rate`."""
+        return self.with_scattering(self.carrier_rate(carriers))
+
+    def point_defect_rate(self, variance):
+        r"""Rate at which randomly placed foreign atoms scatter phonons, 1/s (Tamura, Phys. Rev. B 27, 858 (1983)).
+
+        .. math:: \frac{1}{\tau} = \frac{\pi}{6}\Gamma\omega^2 g(\omega)
+
+        with the number of phonon states per atom g and the variance :math:`\Gamma=\sum_i c_i(1-M_i/\bar M)^2`.
+        ``dopant_variance`` gives it for dopants, with the strain around them. At low frequency the rate grows as the fourth
+        power of the frequency.
+        """
+        frequency, states = self._need("frequency", "states")
+        # an atom has three states, so g(omega) = 3 states / (2 pi)
+        return np.pi / 6 * variance * (2 * np.pi * frequency) ** 2 * 3 * states / (2 * np.pi)
+
+    def carrier_rate(self, carriers):
+        r"""Rate at which free carriers absorb acoustic phonons, minus the rate at which they emit them, 1/s.
+
+        For a phonon with the wave vector q and the frequency :math:`\omega`, the golden rule gives for each valley
+
+        .. math:: \frac{1}{\tau} = \frac{D^2q^2}{2\pi\rho\omega q'}\int_{E_q}^\infty
+                  \left[k\frac{dk}{dE}\right]_E\left[k\frac{dk}{dE}\right]_{E+\hbar\omega}[f(E)-f(E+\hbar\omega)]\,dE
+
+        Below the energy :math:`E_q` a carrier cannot take up the momentum of the phonon, so carriers stop only phonons with
+        wave numbers up to about twice their own. In an ellipsoidal valley, q' is the length of q after the valley is stretched
+        to a sphere. The rate is averaged over all directions of q.
+
+        The potential D is :math:`\Xi_d+\Xi_u\cos^2\theta` for longitudinal phonons and
+        :math:`\Xi_u\sin\theta\cos\theta` for transverse ones (Herring & Vogt 1956), with the ``dilatation_potential`` and the
+        ``shear_potential`` of the material. Without them, D is the ``acoustic_deformation_potential``, for longitudinal phonons
+        only. That is the case for ``silicon_holes``, so the effect of holes is underestimated. Screening by the carriers, optical
+        phonons, and phonons that move a carrier to another valley are left out.
+        """
+        frequency, wave, branch = self._need("frequency", "wave_number", "branch")
+        if np.isfinite(self.temperature) and abs(carriers.temperature - self.temperature) > 0.5:
+            raise ValueError(f"the carriers are at {carriers.temperature:g} K and the phonons at {self.temperature:g} K")
+        material, band = carriers.material, carriers.band
+        rho, = material.need("mass_density")
+        dilatation, shear = material.dilatation_potential, material.shear_potential
+        if dilatation is None or shear is None:
+            dilatation, shear = *material.need("acoustic_deformation_potential"), 0.0
+        long, wide = getattr(band, "longitudinal_mass", 1.0), getattr(band, "transverse_mass", 1.0)
+        kt, mu = K_B * carriers.temperature, carriers.fermi_level
+        top = getattr(band, "energy_max", np.inf)
+        e = np.linspace(0, np.sqrt(min(max(mu, 0) + 25 * kt, top)), 1501)[1:] ** 2
+
+        def curvature(energy):                                                               # k dk/dE, 1/(m^2 eV)
+            return 2 * np.pi ** 2 * band.dos_per_valley(energy) / band.wavevector(energy)
+
+        k, here = band.wavevector(e), curvature(e)
+        cosine, weight = np.polynomial.legendre.leggauss(16)
+        cosine, weight = cosine[8:] ** 2, weight[8:]                                         # squares, on one half of the sphere
+        stretch = np.sqrt((long * wide ** 2) ** (1 / 3) * (cosine / long + (1 - cosine) / wide))
+        potential = {3: (dilatation + shear * cosine) ** 2, 1: shear ** 2 * cosine * (1 - cosine) / 2}
+        rate = np.zeros_like(frequency)
+        for i in np.flatnonzero(branch <= 3):
+            square = potential[3 if branch[i] == 3 else 1]
+            quantum = 2 * np.pi * HBAR * frequency[i]                                        # eV
+            final = np.minimum(e + quantum, top)
+            k2 = band.wavevector(final)
+            taken = 1 / (1 + np.exp((e - mu) / kt)) - 1 / (1 + np.exp((e + quantum - mu) / kt))
+            y = here * curvature(final) * taken * (e + quantum <= top)
+            area = np.diff(e) * (y[1:] + y[:-1]) / 2
+            above = np.append(np.cumsum(area[::-1])[::-1], 0)                                # integral from each energy up
+            q = wave[i] * stretch
+            # both ends of the triangle rule |k - k'| < q < k + k'; k' - k falls and k' + k rises with the energy
+            low = np.maximum(np.interp(q, k + k2, e, left=0, right=np.inf), np.interp(-q, k - k2, e, left=0, right=np.inf))
+            part = np.interp(low, e, above, right=0)
+            rate[i] = np.sum(weight * square * part / stretch) * wave[i] / (2 * np.pi * rho * 2 * np.pi * frequency[i])
+        return rate * band.valleys * Q                       # D^2 in eV^2 and dE in eV, each k dk/dE per eV: one Q is left
 
     @classmethod
     def from_phono3py(cls, path, temperature):
         """Read a ``kappa-m*.hdf5`` file of phono3py at the nearest temperature in it. Needs ``h5py``.
 
         Mean free paths and conductivities are those of the relaxation-time approximation, averaged over the three directions.
+        Foreign atoms can be added with ``with_point_defects``. Free carriers cannot, as the file has no wave numbers.
         """
         import h5py
         with h5py.File(path, "r") as f:
@@ -88,11 +262,21 @@ class PhononSpectrum:
             speed = np.linalg.norm(f["group_velocity"][:], axis=-1) * 100                    # THz Angstrom to m/s
             part = f["mode_kappa"][i][..., :3].mean(-1) / np.prod(f["mesh"][:])
             kelvin = float(f["temperature"][i])
+            modes = {}
+            if "frequency" in f and "weight" in f:
+                frequency, weight = f["frequency"][:], f["weight"][:][:, None] * np.ones(rate.shape)
+                count, edges = np.histogram(frequency, bins=60, range=(0, frequency.max() * 1.001), weights=weight)
+                states = np.interp(frequency, (edges[1:] + edges[:-1]) / 2, count / weight.sum() / np.diff(edges))
+                modes = dict(frequency=frequency * 1e12, states=states * 1e-12, speed=speed,
+                             branch=np.arange(1, rate.shape[1] + 1) * np.ones(rate.shape, dtype=int))
         keep = (rate > 0) & (speed > 0) & (part > 0)
-        return cls(speed[keep] / (4 * np.pi * rate[keep] * 1e12), part[keep], kelvin)
+        return cls(speed[keep] / (4 * np.pi * rate[keep] * 1e12), part[keep], kelvin, **{n: x[keep] for n, x in modes.items()})
 
     def binned(self, edges):
-        """Merge phonons into the shares of the conductivity between ``edges``, which run from 0 to 1."""
+        """Merge phonons into the shares of the conductivity between ``edges``, which run from 0 to 1.
+
+        The result has mean free paths and conductivities only, so add dopants first.
+        """
         share = np.concatenate([[0], np.cumsum(self.conductivity) / self.total])
         # integral of 1/L over the share, so that every bin keeps its part of the ballistic limit
         inverse = np.concatenate([[0], np.cumsum(self.conductivity / self.mean_free_path) / self.total])
@@ -101,24 +285,26 @@ class PhononSpectrum:
 
 
 def _tabulated(name, temperature):
-    """A spectrum from the package data: the first row is the conductivity, the others are mean free paths in nm."""
+    """A spectrum from the package data: one row for each group of phonons, with a mean free path in nm at each temperature."""
     file = data_path("phonons", name)
     table = np.genfromtxt(file, delimiter=",", skip_header=1)
     with open(file) as f:
-        header = f.readline().split(",")
-    kelvin = np.array([float(x) for x in header[2:]])
+        kelvin = np.array([float(x) for x in f.readline().split(",")[6:]])
     if not kelvin[0] <= temperature <= kelvin[-1]:
         raise ValueError(f"the table runs from {kelvin[0]:g} to {kelvin[-1]:g} K")
-    width, values, at = np.diff(table[1:, :2], axis=1)[:, 0], np.log(table[:, 2:]), np.log(temperature)
-    now = np.exp([np.interp(at, np.log(kelvin), row) for row in values])
-    return PhononSpectrum(now[1:] * 1e-9, width * now[0], float(temperature))
+    branch, frequency, wave, speed, number, states = table[:, :6].T
+    path = 1e-9 * np.exp([np.interp(np.log(temperature), np.log(kelvin), row) for row in np.log(table[:, 6:])])
+    z = 2 * np.pi * HBAR * frequency * 1e12 / (K_B * temperature)
+    heat = K_B * Q * (z / (2 * np.sinh(z / 2))) ** 2                                         # J/K for each state
+    return PhononSpectrum(path, heat * number * 1e27 * speed * path / 3, float(temperature), frequency=frequency * 1e12,
+                          wave_number=wave * 1e9, speed=speed, states=states * 1e-12, branch=branch.astype(int))
 
 
 def silicon_phonons(temperature):
     """Phonons of pure, single-crystalline silicon with natural isotopes, 300 to 1300 K, as a :class:`PhononSpectrum`.
 
     Calculated from first principles with phono3py, nothing fitted: see ``examples/phonon_spectra.py``. The conductivity is about
-    10 % below the measured one at 300 K and 8 % above it at 800 K. Heavy doping, which lowers it further, is not included.
+    10 % below the measured one at 300 K and 8 % above it at 800 K. For doped silicon, add ``with_dopants``.
     """
     return _tabulated("silicon.csv", temperature)
 

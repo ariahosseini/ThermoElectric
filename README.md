@@ -184,7 +184,7 @@ checklist to go through before you publish.
 | Electrons and holes | `TwoBandModel`, `two_band_silicon` | charge neutrality at a given doping, bipolar heat, a separate barrier for each carrier |
 | Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
 | Grain boundaries | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
-| Lattice thermal conductivity | `PorousLattice`, `silicon_phonons`, `silicon_germanium_phonons` | first-principles phonons; closed formula or random walk around pores and through films |
+| Lattice thermal conductivity | `PorousLattice`, `silicon_phonons`, `silicon_germanium_phonons` | first-principles phonons, scattered by dopants, free carriers and grains; closed formula or random walk around pores and through films |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
 | Energy filtering | `ideal_filtering`, `best_threshold`, `PhenomenologicalFilter` | upper bound, or a constant extra rate |
 | Fitting | `fit_conductivity` | fits the conductivity only, so the Seebeck coefficient stays a prediction |
@@ -892,11 +892,12 @@ same frequency. For rough walls that face all directions, $L_b=\tfrac{36}{13}V/A
 `PorousLattice` takes the shapes and dimensions that `OrientedInclusions` takes for electrons, and films with holes:
 
 ```python
-pores = te.PorousLattice("sphere", dimensions=(4e-9,), porosity=0.05)
-phonons = te.silicon_phonons(temperature=800)                           # or te.silicon_germanium_phonons(800).with_grains(100e-9)
-kappa = pores.conductivity(phonons)                                     # W/(m K)
-
 electrons = te.bulk_silicon_model().with_(te.SphericalInclusions(4e-9, 0.05, barrier=4.05))
+phonons = te.silicon_phonons(temperature=800)                           # or te.silicon_germanium_phonons(800).with_grains(100e-9)
+doped = phonons.with_dopants(electrons.state(800, 1.2e26), "P")         # see the next section
+
+pores = te.PorousLattice("sphere", dimensions=(4e-9,), porosity=0.05)
+kappa = pores.conductivity(doped)                                       # W/(m K)
 electrons.solve(800, 1.2e26).zt(kappa / pores.diffusive_factor[0])      # the lost volume lowers sigma by the same factor
 ```
 
@@ -906,17 +907,59 @@ periodic array of pores, which solves the Boltzmann equation for that array with
 ![Lattice thermal conductivity of porous silicon against temperature, and the change of ZT against the pore radius](docs/images/readme_lattice.png)
 
 *Phonons from first principles, nothing fitted. Circles: handbook values for pure silicon. Squares: random walk. Right: spherical pores with a barrier of
-4.05 eV for the electrons, at the best doping of each curve.*
+4.05 eV for the electrons in silicon doped with phosphorus, at the best doping for each radius.*
 
-- **Small pores pay off most.** At 800 K and 5 % porosity, pores of 1.5 nm radius lower the lattice conductivity to 26 % and the power factor to 79 %. The best $ZT$ is
-  then 2.9 times that of silicon without pores, which is only 0.1. With pores of 60 nm radius, it is 1.4 times.
-- **Read the gain as an upper estimate.** The dopants themselves scatter phonons, which is not included. Doped silicon conducts less heat to begin with, so
-  pores have less to gain. The same holds for grains: include them with `with_grains`.
+- **Small pores pay off most.** At 800 K and 5 % porosity, pores of 1.5 nm radius lower the lattice conductivity of doped silicon to 34 % and the power factor to 79 %. The best
+  $ZT$ is then 2.1 times that of silicon without pores, which is only 0.13. With pores of 60 nm radius, it is 1.1 times.
+- **Include the dopants and the grains.** Both already stop part of the heat, so pores have less to gain. With the phonons of undoped silicon, the same pores of
+  1.5 nm seem to raise $ZT$ 2.8 times. Add grains with `with_grains`.
 - **The formula is accurate for few pores.** At 5 % porosity it agrees with the random walk within about 5 % for spheres, cubes and round pores, and 12 % for long pores with
   flat sides. Closer pores shade each other, so use `walk` above about 10 %.
 
 `te.PhononSpectrum.from_phono3py` reads the phonons of any other material from [phono3py](https://doi.org/10.1103/PhysRevB.91.094306). The
 [comparison with measurements](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#heat-carried-by-the-lattice) covers bulk silicon, films with holes and silicon-germanium.
+
+### Phonons in doped material
+
+Dopants hinder phonons in two ways, and `with_dopants` adds both. Nothing is fitted.
+
+**The free carriers** absorb phonons. This is the scattering by acoustic phonons from above, seen from the side of the phonon. For each valley, with the potential $D$,
+the density $\rho$ and the wave number $q$, the golden rule gives
+
+$$
+\frac{1}{\tau_c} = \frac{D^2 q}{2\pi\rho\thinspace\omega}\int_{E_q}^\infty \left(k\frac{dk}{dE}\right)_{E}\left(k\frac{dk}{dE}\right)_{E+\hbar\omega}
+\left[f(E)-f(E+\hbar\omega)\right]dE
+$$
+
+Carriers with an energy below $E_q$ cannot take up the momentum of the phonon, so only phonons with a long wavelength are stopped: up to about 3 THz at 10²⁰ cm⁻³. In the
+ellipsoidal valleys of silicon, $D$ and the integral depend on the direction of the phonon, and the code averages over all directions.
+
+**The dopant atoms** differ from the host in mass $M$ and radius $R$. If they make up the share $c$ of the atoms and $g(\omega)$ is the number of phonon states per atom,
+
+$$
+\frac{1}{\tau_d} = \frac{\pi}{6}\thinspace\Gamma\thinspace\omega^2 g(\omega), \qquad
+\Gamma = c\left[\left(\frac{\Delta M}{M}\right)^2+31\left(\frac{\Delta R}{R}\right)^2\right]
+$$
+
+This rate grows as $\omega^4$ at first, so it stops the phonons that the carriers let pass.
+
+```python
+pure, model = te.silicon_phonons(300), te.bulk_silicon_model()
+pure.with_dopants(model.state(300, 1e26), "P").total / pure.total       # 0.61
+pure.with_carriers(model.state(300, 1e26)).total / pure.total           # the electrons alone: 0.64
+```
+
+![Lattice thermal conductivity of silicon against doping, and scattering rates against the phonon frequency](docs/images/readme_doped_lattice.png)
+
+*Left: diamonds from [Dongre et al. (2020)](https://arxiv.org/abs/1910.00273); measured values for
+[7 × 10¹⁸ cm⁻³ phosphorus](https://doi.org/10.1038/s41598-023-40685-6) and
+[3 × 10²⁰ cm⁻³ boron](https://nanoheat.stanford.edu/wp-content/uploads/2005/09/A76.pdf) (Slack 1964). Right: solid lines for longitudinal, dashed lines for transverse
+acoustic phonons.*
+
+- **Phosphorus acts through its electrons.** At 300 K and 10²⁰ cm⁻³, they take 36 % of the lattice conductivity, and the atoms bring this to 39 %.
+- **Boron acts through its atoms.** It is much lighter and smaller than silicon. At 10²⁰ cm⁻³ it takes about half of the conductivity.
+- **Doping and nanostructures compete.** Both stop phonons with a long mean free path. Pores of 4 nm radius, 5 % of the volume, leave 38 % of the lattice conductivity of undoped silicon at
+  800 K, but 49 % of that of silicon with 1.3 × 10²⁰ cm⁻³ phosphorus.
 
 <!-- theory-end -->
 
@@ -931,6 +974,7 @@ periodic array of pores, which solves the Boltzmann equation for that array with
 | The same with one parameter fitted to the conductivity | rms error 11 % for the conductivity (fitted) and 15 % for the Seebeck coefficient (predicted) |
 | Si₀.₇Ge₀.₃ at three doping levels, one alloy potential fitted | rms error 10 % for 15 conductivities; Seebeck coefficients predicted within 8 % |
 | Lattice conductivity of pure silicon, 400–1200 K, nothing fitted | within 4 % up to 600 K, 8 % too high at 800 K and 17 % at 1200 K |
+| Lattice conductivity of doped silicon at 300 K, nothing fitted | 10²⁰ cm⁻³ phosphorus takes 39 %, against 40 % from first principles; within 8 % of two measurements, but 30 to 65 % above a third one at 373 to 673 K |
 | Limiting cases with a known answer | agree; checked by the test suite |
 
 [Validation](docs/validation.md) has more figures and details, and [Limits](docs/limits.md) says when not to trust the model.

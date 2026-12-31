@@ -165,6 +165,34 @@ Stillman & Lindley, J. Appl. Phys. 41, 3088 (1970), derived from measurements, b
 
 Scattering of four phonons, which matters in hot silicon, is not included.
 
+**Doped silicon.** `with_dopants`, nothing fitted. Shares are relative to undoped silicon; measured values include the electronic part.
+
+| Dopant | Density (cm⁻³) | Temperature | ThermoElectric | Published |
+|---|---|---|---|---|
+| P | 7 × 10¹⁸ | 300 K | 81 % | measured: 77 % (101 against 132 W/(m K)), [Sci. Rep. 2023](https://doi.org/10.1038/s41598-023-40685-6) |
+| P | 10²⁰ | 300 K | 61 % | first principles: about 60 %, [Dongre et al. (2020)](https://arxiv.org/abs/1910.00273) |
+| P | 10²¹ | 300 K | 29 % | first principles: about 20 %, same work |
+| B | 10²⁰ | 300 K | 48 % | first principles: below 40 %, same work |
+| B | 3 × 10²⁰ | 300 K | 47 W/(m K) in total | measured: 47, Slack (1964), quoted by [McConnell & Goodson (2005)](https://nanoheat.stanford.edu/wp-content/uploads/2005/09/A76.pdf) |
+| B | 10²¹ | 300 K | 21 % | first principles: about 10 %, Dongre et al. |
+| P | 5 × 10¹⁹ (nominal) | 373 K | 73 W/(m K) in total | measured: 56, [report AD0660668](https://apps.dtic.mil/sti/html/tr/AD0660668/index.html) |
+| P | 5 × 10¹⁹ (nominal) | 673 K | 44 W/(m K) in total | measured: 27, same report |
+
+The report in the last two rows gives values below all others. Doping would have to halve the conductivity at 673 K, where phonons already scatter each
+other often.
+
+**Doped silicon-germanium.** Lattice conductivity of Si₀.₈Ge₀.₂ with 2.6 × 10²⁰ cm⁻³ phosphorus, 10²⁰ cm⁻³ electrons and grains of 1.8 µm, against the
+calculation that [White & Klemens (1992)](https://core.ac.uk/download/235715549.pdf) made for a measured sample. The exact number of electrons changes our values by less than 5 %.
+
+| Temperature (K) | ThermoElectric (W/(m K)) | Published |
+|---|---|---|
+| 300 | 4.5 | 4.7 |
+| 500 | 4.4 | 3.8 |
+| 700 | 4.3 | 3.3 |
+| 1000 | 4.1 | 2.9 |
+
+The alloy is calculated with the forces between silicon atoms, which is one reason why it conducts too well when hot.
+
 **Porous silicon and films at 300 K.** Rough, elastic walls. "Walk" is the random walk through a periodic array, with its standard error.
 
 | Structure | Formula | Walk | Published |
@@ -214,6 +242,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
 | Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7; average over directions equal to random orientation; long round pores against the full solution |
 | Polar optical phonons | closed formula for the rate in a parabolic band; direct integration over angles; Fröhlich mobility at low temperature; elastic limit for soft phonons; Onsager relation between the Seebeck and Peltier effects |
+| Phonons scattered by carriers and dopants | closed form for a spherical parabolic valley (Ziman); sum over electron states in the six ellipsoidal valleys; Rayleigh limit for point defects |
 | Lattice conductivity with pores | Fourier's law for large pores (exact strength of a square and a triangle); first correction by far walls, integrated over directions; random walk against the Fuchs–Sondheimer solution for films; the comparisons above |
 | Electrons and holes | charge neutrality; closed form for symmetric nondegenerate bands; one band at low temperature; the comparisons above |
 | Minority carriers at an aligned inclusion | parallel band edges; flat barrier without bending |

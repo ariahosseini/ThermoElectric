@@ -535,6 +535,50 @@ def polar_phonons():
     save(fig, "polar_phonons")
 
 
+def doped_lattice():
+    """What dopants leave of the lattice thermal conductivity of silicon at 300 K, and the rates behind it."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    pure, density = te.silicon_phonons(300), np.logspace(23.5, 27, 36)
+    electrons, holes = te.bulk_silicon_model(), te.TransportModel(te.silicon_holes(), te.AcousticPhonons())
+    for model, element, color, name in ((electrons, "P", BLUE, "phosphorus"), (holes, "B", ORANGE, "boron")):
+        share = [pure.with_dopants(model.state(300, n), element).total / pure.total for n in density]
+        a.semilogx(density / 1e6, share, color=color, label=name)
+        carriers = [pure.with_carriers(model.state(300, n)).total / pure.total for n in density]
+        a.semilogx(density / 1e6, carriers, color=color, ls=":", lw=1.4)
+        print(name, "at 1e19, 1e20, 1e21", np.interp([25, 26, 27], np.log10(density), share).round(3),
+              "carriers only", np.interp([25, 26, 27], np.log10(density), carriers).round(3))
+    a.plot([1e20, 1e21], [0.60, 0.20], "D", ms=6, mfc="white", mec=BLUE)
+    a.plot([1e20, 1e21], [0.40, 0.10], "D", ms=6, mfc="white", mec=ORANGE)
+    a.plot([7e18], [101 / 132], "o", ms=6, color=BLUE)
+    a.plot([3e20], [46 / 148], "o", ms=6, color=ORANGE)
+    a.plot([], [], "o", ms=6, color="#777777", label="measured")
+    a.plot([], [], "D", ms=6, mfc="white", mec="#777777", label="first principles")
+    a.plot([], [], ls=":", lw=1.4, color="#777777", label="free carriers alone")
+    a.set(xlabel=CM3, ylabel="Share of the lattice conductivity left", title="Doped silicon, 300 K", ylim=(0, 1.05))
+    a.legend(fontsize=9, loc="lower left")
+
+    state, material = electrons.state(300, 1e26), te.silicon()
+    f = pure.frequency / 1e12
+    for branch, ls in ((1, "--"), (3, "-")):
+        use = np.flatnonzero(pure.branch == branch)
+        use = use[np.argsort(f[use])]
+        rate = pure.carrier_rate(state)[use] / 1e9
+        b.loglog(f[use], pure.speed[use] / pure.mean_free_path[use] / 1e9, color=INK, ls=ls)
+        b.loglog(f[use][rate > 0], rate[rate > 0], color=BLUE, ls=ls)
+    x, first = np.unique(f, return_index=True)
+    for element, color in (("P", "#777777"), ("B", ORANGE)):
+        b.loglog(x, pure.point_defect_rate(te.dopant_variance(element, 1e26, material))[first] / 1e9, color=color)
+    for text, color in (("undoped silicon", INK), ("free electrons", BLUE), ("phosphorus atoms", "#777777"),
+                        ("boron atoms", ORANGE)):
+        b.plot([], [], color=color, label=text)
+    b.set(xlabel="Phonon frequency (THz)", ylabel="Scattering rate (10$^9$ s$^{-1}$)",
+          title="10$^{20}$ dopants per cm$^3$, 300 K", xlim=(0.15, 16), ylim=(0.1, 3e3))
+    b.set_xticks([0.2, 0.5, 1, 2, 5, 10], ["0.2", "0.5", "1", "2", "5", "10"])
+    b.set_xticks([], minor=True)
+    b.legend(fontsize=9, loc="upper left")
+    save(fig, "doped_lattice")
+
+
 def lattice():
     """Lattice thermal conductivity of silicon with spherical pores, and what they do to ZT."""
     fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
@@ -558,17 +602,23 @@ def lattice():
     a.legend(fontsize=9, ncol=2)
 
     temperature, density, radius = 800, np.geomspace(2e25, 6e26, 25), np.geomspace(1.5e-9, 60e-9, 14)
-    model, phonons = te.bulk_silicon_model(), te.silicon_phonons(temperature)
+    model, pure = te.bulk_silicon_model(), te.silicon_phonons(temperature)
+    phonons = [pure.with_dopants(model.state(temperature, n), "P") for n in density]
     plain = model.solve(temperature, density)
-    best = plain.zt(phonons.total).max()
+    bulk = np.array([s.total for s in phonons])
+    zt = plain.zt(bulk)
+    best = zt.max()
+    print("bulk: best ZT", best.round(3), "at", density[zt.argmax()], "lattice", bulk[zt.argmax()].round(1),
+          "pure", round(pure.total, 1))
     curves = []
     for r in radius:
         pores = te.PorousLattice("sphere", (r,), 0.05)
         left = pores.diffusive_factor[0]
         porous = model.with_(te.SphericalInclusions(r, 0.05, 4.05)).solve(temperature, density)
-        kappa = pores.conductivity(phonons)
-        curves.append([kappa / phonons.total, left * porous.power_factor.max() / plain.power_factor.max(),
-                       porous.zt(kappa / left).max() / best])
+        kappa = np.array([pores.conductivity(s) for s in phonons])
+        zt = porous.zt(kappa / left)
+        curves.append([(kappa / bulk)[zt.argmax()], left * porous.power_factor.max() / plain.power_factor.max(),
+                       zt.max() / best])
     curves = np.array(curves)
     for column, color, label in ((2, INK, "best $ZT$"), (1, BLUE, "highest power factor"),
                                  (0, ORANGE, "lattice thermal conductivity")):
@@ -576,7 +626,8 @@ def lattice():
         print(label, "at", (radius[[0, 5, 13]] * 1e9).round(1), "nm", curves[[0, 5, 13], column].round(2))
     print("best ZT without pores", best.round(3))
     b.axhline(1, color="#777777", lw=0.8)
-    b.set(xlabel="Pore radius (nm)", ylabel="Relative to silicon without pores", title="5 % porosity, 800 K", ylim=(0, None))
+    b.set(xlabel="Pore radius (nm)", ylabel="Relative to silicon without pores", title="5 % porosity, P-doped, 800 K",
+          ylim=(0, None))
     b.set_xticks([2, 5, 10, 20, 50], ["2", "5", "10", "20", "50"])
     b.set_xticks([], minor=True)
     b.legend(fontsize=9)
@@ -601,5 +652,6 @@ def lorenz():
 
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
-                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands, lattice, polar_phonons):
+                 valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands, lattice, doped_lattice,
+                 polar_phonons):
         draw()

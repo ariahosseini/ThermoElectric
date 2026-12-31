@@ -348,10 +348,38 @@ at 1000 K. The agreement at 300 K depends on their assumptions: with scattering 
 | film of 250 nm, closed | 70 | 68 ± 1 | measured: lower than the bulk by nearly a factor of two, [arXiv:1912.06211](https://arxiv.org/abs/1912.06211) |
 | the same film, holes of 280 nm at 400 nm | 21; 2.9 times below Fourier's law | 21; 2.9 times below | measured: a factor of 3 below Fourier's law |
 | long round pores, 25 %, 10 nm apart | 5.5 | 6.2 ± 0.2 | calculated: about 5, [arXiv:1312.7849](https://arxiv.org/abs/1312.7849) |
-| film of 22 nm, holes 34 nm apart, 17 % | 12.9 | 12 | calculated: about 8; measured: about 2.9, both in arXiv:1312.7849 |
+| film of 22 nm, holes 34 nm apart, 17 % | 12.7 | 12 | calculated: about 8, arXiv:1312.7849; measured: far less, see below |
 
-The last row shows a limit. Models that treat phonons as particles give several times the conductivity measured in the finest meshes. Damaged
-or amorphous walls are one proposed reason.
+#### Films with closely packed holes
+
+Lattice conductivity at 300 K in W/(m K), from `examples/holey_silicon.py`. Nothing is fitted. All values are for the cross-section of the whole film, holes included.
+"Walk" follows phonons through the array (`method="walk"`, statistical error about 1 %). The next columns add a dead layer under every surface.
+
+| Film | Pitch / hole / thickness (nm) | Array | Formula | Walk | 2 nm dead | 4 nm dead | 6 nm dead | Measured |
+|---|---|---|---|---|---|---|---|---|
+| [Duncan et al. (2020)](https://arxiv.org/abs/1912.06211) | 400 / 280 / 250 | square | 21.0 | 21.2 | 20.2 | 19.2 | 18.2 | 21.0 |
+| [Vega-Flick et al. (2016)](https://arxiv.org/abs/1610.01530) | 206 / 135 / 340 | square | 20.6 | 20.9 | 19.3 | 17.7 | 16.7 | 16.5 |
+| [Ma et al. (2021)](https://arxiv.org/abs/2010.01232) | 350 / 243 / 200 | square | 20.3 | 20.6 | 19.3 | 17.9 | 16.9 | 11.0 |
+| [Tang et al. (2010)](https://nanowires.berkeley.edu/wp-content/uploads/2013/01/198.pdf) | 350 / 217 / 100 | hexagonal | 19.8 | 19.5 | 18.0 | 16.5 | 15.0 | 6.6 |
+| [Tang et al. (2010)](https://nanowires.berkeley.edu/wp-content/uploads/2013/01/198.pdf) | 140 / 87 / 100 | hexagonal | 15.2 | 15.4 | 13.3 | 11.3 | 9.5 | 4.5 |
+| [Tang et al. (2010)](https://nanowires.berkeley.edu/wp-content/uploads/2013/01/198.pdf) | 55 / 34 / 100 | hexagonal | 10.2 | 10.5 | 7.3 | 4.7 | 2.6 | 1.3 |
+| [Lim et al. (2016)](https://escholarship.org/uc/item/06b3z381) | 60 / 26 / 100 | hexagonal | 20.4 | 19.6 | 15.5 | 12.1 | 9.0 | 6.0 |
+| [Lim et al. (2016)](https://escholarship.org/uc/item/06b3z381) | 60 / 44 / 100 | hexagonal | 6.0 | 6.5 | 4.1 | 2.2 | 0.8 | 0.9 |
+| [Sojo-Gordillo et al. (2026)](https://arxiv.org/abs/2604.14770) | 71 / 33 / 40 | hexagonal | 17.1 | 16.2 | 12.2 | 8.8 | 6.2 | 7.3 |
+| Yu et al. (2010), as used by [Ravichandran & Minnich](https://arxiv.org/abs/1403.7647) | 34 / 11 / 22 | square | 17.9 | 16.1 | 9.5 | 5.1 | 2.3 | 1.3 |
+
+- *Checks of the calculation.* For the film of Vega-Flick et al., they calculate 19.7 with their own Monte Carlo method and first-principles phonons. We get 20.9.
+- *Two films agree or nearly agree.* Duncan and Vega-Flick heated the films with light and needed no contacts. Here the calculation agrees (their value is a third of Fourier's law, which gives 21) and is 27 % too high.
+- *All others conduct less than calculated*, by a factor of 1.9 to 12. The largest factors belong to the smallest pitches.
+- *Close packing is not the reason.* The walk includes it, and changes the result of the formula by at most 10 % in these films.
+- *Oxide or damage explains a part.* Tang et al. and Lim et al. see 1 to 2 nm of oxide in the microscope. [Ravichandran & Minnich (2014)](https://arxiv.org/abs/1403.7647) explain
+  the film of Yu et al. with 3.5 nm of dead material. We would need about 7 nm for it, 5 to 6 nm for Sojo-Gordillo et al., 6 nm for the finest film of Lim et al. and about 8 nm for the other one.
+- *The measurements also disagree with each other.* The first film and the one of Tang et al. with a pitch of 350 nm have similar holes. The film of Tang et al. is thinner, which lowers
+  the calculated value by 7 %, but the measured one is three times lower. Sojo-Gordillo et al. suspect the thermal contacts in that study. Lim et al. avoid such contacts and still measure low values.
+
+What is not certain: Tang et al. and Lim et al. write that they normalize by the porosity, without a formula. We multiply their values by 1 − φ. The value of Yu et al. is for the channels
+between the holes, so we multiply it by 23/34. For Ma et al. we assume a square array.
+arXiv:1312.7849 quotes 2.85 for a film of Yu et al. with 17 % porosity. The model leaves out changes of the phonons themselves in thin walls. We found no measurement that separates these from damage.
 
 **Grains in Si₀.₈Ge₀.₂.** Share of the lattice conductivity of the single crystal that is left, against Hosseini et al.,
 [Nanomaterials 11, 2591 (2021)](https://doi.org/10.3390/nano11102591), who used the virtual crystal of AlmaBTE:
@@ -396,6 +424,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Piezoelectric phonons | formula and constants of Wolfe et al. (1970), within 0.1 %; direct integration over angles with screening |
 | Phonons scattered by carriers and dopants | closed form for a spherical parabolic valley (Ziman); sum over electron states in the six ellipsoidal valleys; Rayleigh limit for point defects |
 | Barriers at grain boundaries | textbook formula for a flat barrier; classical limit of a wide one; Landauer prefactor 4/3 of [arXiv:0908.2252](https://arxiv.org/abs/0908.2252); ideal filtering without exchange of energy; one resistance per boundary in wide grains; the Boltzmann equation solved for all positions, directions and energies, within 4 % (conductivity) and 2 % (Seebeck) |
+| Closely packed pores | Fourier's law on a grid; porosity at which pores touch; two independent random walks; Fuchs–Sondheimer solution for films up to 100 thicknesses of mean free path; electrons in ellipsoidal valleys against the rates of `OrientedInclusions`; electrons between large pores against measured films ([arXiv:2010.01232](https://arxiv.org/abs/2010.01232)) |
 | Lattice conductivity with pores | Fourier's law for large pores (exact strength of a square and a triangle); first correction by far walls, integrated over directions; random walk against the Fuchs–Sondheimer solution for films; the comparisons above |
 | Electrons and holes | charge neutrality; closed form for symmetric nondegenerate bands; one band at low temperature; the comparisons above |
 | Minority carriers at an aligned inclusion | parallel band edges; flat barrier without bending |

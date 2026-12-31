@@ -9,12 +9,14 @@ PhononSpectrum
 PorousLattice
     pores of the shapes that also scatter electrons in :class:`~ThermoElectric.scattering.oriented.OrientedInclusions`.
 
-Two methods give the conductivity of the porous crystal. ``conductivity`` uses a closed formula and takes no time.
-``walk`` follows phonons from one collision to the next through a periodic array of pores, which solves the Boltzmann
-transport equation in the relaxation-time approximation for that array. Use it to check the formula for your geometry.
+Two methods give the conductivity of the porous crystal. ``conductivity`` uses a closed formula and takes no time. It treats
+every pore on its own. ``conductivity(..., method="walk")`` follows phonons through a periodic array of pores, which solves the
+Boltzmann transport equation in the relaxation-time approximation for that array. Use it for closely packed pores.
+``walk`` does this for one spectrum from collision to collision, also for walls that change the frequency, and gives the
+statistical error. ``transport`` follows electrons through the same array.
 
 Phonons are treated as particles. This holds while pores and their distances are larger than the wavelengths that carry
-the heat, a few nanometres in silicon at room temperature.
+the heat, a few nanometres in silicon at room temperature. The same holds for electrons.
 """
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -27,6 +29,8 @@ from scipy.sparse.linalg import LinearOperator, cg
 from . import effective_medium
 from .constants import HBAR, K_B, Q
 from .datasets import path as data_path
+from .scattering.ellipsoid import is_ellipsoidal
+from .transport import TransportResult, coefficients
 
 AXES = {"x": 0, "y": 1, "z": 2}
 SHAPES = ("sphere", "box", "cylinder", "prism", "right prism")
@@ -406,8 +410,17 @@ def _directions(n, random):
     return np.stack([s * np.cos(phi), s * np.sin(phi), c], axis=1)
 
 
+#: Centres of the pores in one cell, in units of its edges. Pores that reach over the border are listed on both sides.
+ARRAYS = {
+    "square": np.zeros((1, 3)),
+    "hexagonal": np.array([[0, 0, 0]] + [[x, y, 0] for x in (-0.5, 0.5) for y in (-0.5, 0.5)]),
+    "fcc": np.array([[0, 0, 0]] + [np.roll([0, y, z], i) for i in range(3) for y in (-0.5, 0.5) for z in (-0.5, 0.5)]),
+}
+_NODES = np.array([0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0])                                   # mean free paths over the pitch
+
+
 class PorousLattice:
-    """Equal pores in a crystal, all turned the same way.
+    """Equal pores in a crystal, all turned the same way, for phonons and electrons.
 
     Parameters
     ----------
@@ -426,6 +439,14 @@ class PorousLattice:
         What a rough wall does to a phonon besides turning it. "elastic", the default, keeps its frequency and so its mean free
         path. "thermal" absorbs it and emits phonons of all frequencies, as in OpenBTE. The conductivity with thermal walls is
         usually 10 to 20 % higher.
+    array : {"square", "hexagonal", "fcc"}
+        How the pores are arranged. "square", the default, is a square lattice of long pores or a simple cubic one of closed ones.
+        "hexagonal" is the closest packing of long pores and has one of its rows along x. "fcc" is the closest packing of spheres.
+
+    Closely packed pores shade each other, which the closed formula leaves out. Above about 10 % porosity use
+    ``method="walk"`` in ``suppression`` and ``conductivity``: it follows particles through the array once, for a few mean free
+    paths, and keeps the result. This takes some seconds for each geometry, and nothing for each further spectrum.
+    ``transport`` does the same for electrons.
 
     Examples
     --------
@@ -436,7 +457,10 @@ class PorousLattice:
     True
     """
 
-    def __init__(self, shape, dimensions, porosity, thickness=None, specularity=0.0, walls="elastic"):
+    #: Particles that ``method="walk"`` and ``transport`` follow. The statistical error is about 1 % with 12000.
+    walkers = 12000
+
+    def __init__(self, shape, dimensions, porosity, thickness=None, specularity=0.0, walls="elastic", array="square"):
         dimensions = tuple(float(x) for x in dimensions)
         if not 0 <= porosity < 1:
             raise ValueError("porosity must be at least 0 and below 1")
@@ -449,8 +473,36 @@ class PorousLattice:
         self.thickness, self.specularity = thickness, float(specularity)
         self.surface = _surface(shape, dimensions)
         self.long = bool(np.isinf(self.surface["size"][2]))
+        if array not in ARRAYS or array == ("fcc" if self.long else "hexagonal"):
+            raise ValueError('array must be "square" or, for long pores, "hexagonal" and for closed ones "fcc"')
+        self.array, self.film_share, self._tables = array, 1.0, {}
         if thickness is not None and not self.long:
             raise ValueError("a film needs long pores: give np.inf as the last length")
+
+    def with_dead_layer(self, depth):
+        """The same array, if a layer of this depth (m) under every surface conducts nothing.
+
+        Oxide and the damage left by etching do this. They make the pores wider and a film thinner. The result still refers to the
+        full thickness of the film, as in measurements. Transmission electron microscopy shows 1 to 3 nm of oxide on the walls of
+        holes in silicon. The little heat that oxide conducts, about 1 W/(m K) times its share of the cross-section, is left out.
+        """
+        if depth < 0 or (self.thickness is not None and 2 * depth >= self.thickness):
+            raise ValueError("the depth must be positive and leave a part of the film")
+        if self.shape in ("sphere", "cylinder", "box"):
+            grow = depth if self.shape == "sphere" else np.array([depth, 2 * depth]) if self.shape == "cylinder" else 2 * depth
+            dimensions = np.array(self.dimensions) + grow
+        else:                                                                                # every side moves out by the depth
+            a, b = self.dimensions[:2]
+            sides = 2 * np.hypot(a / 2, b) if self.shape == "prism" else b + np.hypot(a, b)
+            larger = 1 + depth * (a + sides) / (a * b)
+            dimensions = np.array([a * larger, b * larger, self.dimensions[2] + 2 * depth])
+        volume = _surface(self.shape, tuple(dimensions))["volume"] / self.surface["volume"]
+        if volume * self.porosity >= 1:
+            raise ValueError("nothing is left between the pores")
+        thickness = None if self.thickness is None else self.thickness - 2 * depth
+        new = PorousLattice(self.shape, dimensions, volume * self.porosity, thickness, self.specularity, self.walls, self.array)
+        new.film_share = self.film_share * (1.0 if thickness is None else thickness / self.thickness)
+        return new
 
     # -------------------------------------------------------------- formula
     @cached_property
@@ -487,56 +539,178 @@ class PorousLattice:
     def diffusive_factor(self):
         """What large pores leave of a conductivity, for heat flow along x, y and z.
 
-        Closed formulas for spheres and long cylinders (``effective_medium``). For other shapes, Fourier's law is solved on a grid
-        for one pore in its cell.
+        Closed formulas for spheres and long cylinders (``effective_medium``). For other shapes and fcc arrays, Fourier's law is
+        solved on a grid. A dead layer on the faces of a film counts as lost volume too.
         """
         phi = self.porosity
-        if self.shape == "sphere":
-            return np.full(3, effective_medium.spheres(phi))
-        if self.shape == "cylinder" and self.long:
-            return np.array([effective_medium.cylinders_across(phi)] * 2 + [1 - phi])
         if phi == 0:
-            return np.ones(3)
-        return self._fourier()
+            factor = np.ones(3)
+        elif self.shape == "sphere" and self.array == "square":
+            factor = np.full(3, effective_medium.spheres(phi, "cubic"))
+        elif self.shape == "cylinder" and self.long:
+            factor = np.array([effective_medium.cylinders_across(phi, self.array)] * 2 + [1 - phi])
+        else:
+            factor = self._fourier()
+        return factor * self.film_share
 
-    def suppression(self, mean_free_path, current="x"):
-        """Share of the conductivity that phonons with this mean free path (m) keep: factor / (1 + L / boundary_length)."""
-        axis = AXES[current]
-        return self.diffusive_factor[axis] / (1 + np.asarray(mean_free_path) / self.boundary_length[axis])
+    def suppression(self, mean_free_path, current="x", method="formula"):
+        """Share of the conductivity that phonons with this mean free path (m) keep.
 
-    def conductivity(self, spectrum, current="x"):
-        """Lattice thermal conductivity of the porous crystal along ``current``, W/(m K), from the formula."""
-        return float(np.sum(spectrum.conductivity * self.suppression(spectrum.mean_free_path, current)))
+        ``method="formula"`` gives diffusive_factor / (1 + L / boundary_length). It treats every pore on its own.
+        ``method="walk"`` keeps this form, with a length that depends on L and is taken from phonons followed through the array.
+        """
+        if method not in ("formula", "walk"):
+            raise ValueError('method must be "formula" or "walk"')
+        axis, path = AXES[current], np.asarray(mean_free_path, dtype=float)
+        if method == "formula":
+            return self.diffusive_factor[axis] / (1 + path / self.boundary_length[axis])
+        if self.walls == "thermal":
+            raise ValueError("thermal walls mix the mean free paths, so none has a conductivity of its own; use walk(spectrum)")
+        return self._walked(path, axis)
+
+    def conductivity(self, spectrum, current="x", method="formula"):
+        """Lattice thermal conductivity of the porous crystal along ``current``, W/(m K). See ``suppression`` for ``method``."""
+        if method == "walk" and self.walls == "thermal":
+            return float(self.walk(spectrum)[0][AXES[current]])
+        return float(np.sum(spectrum.conductivity * self.suppression(spectrum.mean_free_path, current, method)))
+
+    # -------------------------------------------------------------- electrons
+    def transport(self, model, temperature, density, current="x"):
+        """Transport coefficients of electrons or holes in the porous crystal, with the lost volume included.
+
+        At each energy, carriers with the mean free path of ``model`` are followed through the array, as phonons are with
+        ``method="walk"``. They fly with the velocities of an ellipsoidal valley, change between the valleys when they are
+        scattered in the crystal, and leave a rough wall in random directions with the same energy.
+
+        The pores must be larger than the wavelength of the carriers, a few nm. Leave pores out of the ``model``. Mechanisms
+        that carry momentum from one energy to another, such as polar optical phonons, are not supported.
+
+        Parameters
+        ----------
+        model : TransportModel
+            The crystal without pores.
+        temperature, density : float or array
+            As in ``TransportModel.solve``. ``density`` counts carriers per volume of the crystal between the pores. Traps on the
+            walls may lower it.
+        current : {"x", "y", "z"}
+
+        Returns
+        -------
+        TransportResult
+            Add the lattice with ``result.zt(pores.conductivity(phonons, method="walk"))``, without further factors.
+        """
+        band, axis, valley = model.material.band, AXES[current], None
+        if is_ellipsoidal(band):
+            valley = tuple(np.sqrt(band.conductivity_mass / m) for m in (band.longitudinal_mass, *[band.transverse_mass] * 2))
+        t, n = np.broadcast_arrays(np.asarray(temperature, float), np.asarray(density, float))
+        out = np.empty((5, t.size))
+        for i, (ti, ni) in enumerate(zip(t.ravel(), n.ravel())):
+            state = model.state(ti, ni)
+            if any(len(m.transfers(state)) for m in model.scattering):
+                raise ValueError("a mechanism of this model carries momentum between energies, which has no mean free path")
+            kernel = model.kernel(state) * self._walked(state.velocity * model.lifetime(state), axis, valley)
+            sign = -1 if model.material.carrier == "n" else 1
+            out[:, i] = (state.fermi_level, *coefficients(state.energy, kernel, state.fermi_level, ti, sign, state.integrate))
+        return TransportResult(t.copy(), n.copy(), *(row.reshape(t.shape) for row in out))
 
     # -------------------------------------------------------------- geometry of one cell
     @cached_property
-    def cell(self):
-        """Edges of the periodic cell that holds one pore, m: a cube, or a square across long pores."""
+    def pitch(self):
+        """Distance between the centres of neighbouring pores, m."""
         if self.porosity == 0:
-            edge = 2 * np.max(self.surface["size"][:2])
+            return 2 * float(np.max(self.surface["size"][:2]))
+        room = self.surface["volume"] / self.porosity                                        # for one pore
+        if self.long:
+            pitch = np.sqrt(room * (2 / np.sqrt(3) if self.array == "hexagonal" else 1))
         else:
-            edge = (self.surface["volume"] / self.porosity) ** (1 / 2 if self.long else 1 / 3)
-            size = self.surface["size"][:2] if self.long else self.surface["size"]
-            if np.any(size >= edge):
-                raise ValueError(f"the pores touch: a cell of {edge:.3g} m cannot hold one of {np.max(size):.3g} m")
-        return np.array([edge, edge, self.thickness or edge])
+            pitch = (4 * room) ** (1 / 3) / np.sqrt(2) if self.array == "fcc" else room ** (1 / 3)
+        return float(pitch)
+
+    @cached_property
+    def cell(self):
+        """Edges of the periodic box that holds one pore, or two of a hexagonal and four of an fcc array, m."""
+        a = self.pitch
+        edges = {"square": (a, a, a), "hexagonal": (a, np.sqrt(3) * a, a), "fcc": (np.sqrt(2) * a,) * 3}[self.array]
+        cell = np.array([*edges[:2], self.thickness or edges[2]])
+        if self.porosity > 0:
+            box = cell * (1, 1, 0) if self.long else cell
+            steps = np.stack(np.meshgrid(*[np.arange(-1, 2)] * 3, indexing="ij"), -1).reshape(-1, 3)
+            apart = (steps[:, None] + ARRAYS[self.array]).reshape(-1, 3) * box
+            apart = apart[np.linalg.norm(apart, axis=1) > 1e-9 * a]
+            if self._overlap(apart).any():
+                raise ValueError(f"the pores touch at this porosity: their centres are {a:.3g} m apart")
+        return cell
+
+    def _overlap(self, apart):
+        """Whether two pores with their centres this far apart overlap."""
+        s = self.surface
+        if s["sphere"] is not None:
+            return np.linalg.norm(apart, axis=1) < 2 * s["sphere"]
+        if s["round"] is not None:
+            side = np.hypot(apart[:, 0], apart[:, 1]) < 2 * s["round"]
+            return side if self.long else side & (np.abs(apart[:, 2]) < s["size"][2])
+        # convex shapes with flat sides are apart if one of their faces separates them
+        along = apart @ s["normals"].T
+        a, b = self.dimensions[:2]
+        corners = {"box": [(-a, -b), (a, -b), (a, b), (-a, b)], "prism": [(-a, -b), (a, -b), (0, b)],
+                   "right prism": [(-a, -b), (a, -b), (-a, b)]}[self.shape]
+        ends = [0.0] if self.long else [-self.dimensions[2] / 2, self.dimensions[2] / 2]
+        corners = np.array([(x / 2, y / 2, z) for x, y in corners for z in ends])
+        reach = s["offsets"] + np.max(-corners @ s["normals"].T, axis=0)
+        return np.all(np.abs(along) < reach * (1 - 1e-9), axis=1)
 
     def _inside(self, points):
-        """Which points, relative to the centre of the cell, lie in the pore."""
-        s = self.surface
+        """Which points, relative to the centre of the cell, lie in a pore."""
         if self.porosity == 0:
             return np.zeros(len(points), dtype=bool)
+        return np.any([self._inside_one(points - centre * self._shifts) for centre in ARRAYS[self.array]], axis=0)
+
+    @property
+    def _shifts(self):
+        return self.cell * (1, 1, 0) if self.long else self.cell
+
+    def _inside_one(self, points):
+        s = self.surface
         if s["sphere"] is not None:
             return np.sum(points ** 2, axis=1) < s["sphere"] ** 2
         out = np.all(points @ s["normals"].T < s["offsets"], axis=1)
         return out if s["round"] is None else out & (np.sum(points[:, :2] ** 2, axis=1) < s["round"] ** 2)
 
     def _hit(self, points, directions):
-        """Distance to the pore (inf if the ray misses it) and the normal of the wall there."""
+        """Distance to the first pore (inf if the ray misses all) and the normal of the wall there."""
+        if self.porosity == 0:
+            return np.full(len(points), np.inf), np.zeros((len(points), 3))
+        if self.surface["sphere"] is not None or (self.surface["round"] is not None and self.long):
+            return self._hit_round(points, directions)
+        distance, normal = self._hit_one(points, directions)
+        for centre in ARRAYS[self.array][1:]:
+            other, wall = self._hit_one(points - centre * self._shifts, directions)
+            nearer = other < distance
+            distance[nearer], normal[nearer] = other[nearer], wall[nearer]
+        return distance, normal
+
+    def _hit_round(self, points, directions):
+        """The same for spheres and long cylinders, several times faster."""
+        radius, axes = (self.surface["sphere"], 3) if self.surface["sphere"] is not None else (self.surface["round"], 2)
+        x, d, centres = points.T[:axes], directions.T[:axes], ARRAYS[self.array][:, :axes] * self._shifts[:axes]
+        square, along = sum(u * u for u in d), sum(u * v for u, v in zip(x, d))
+        distance, which = np.full(len(points), np.inf), np.zeros(len(points), dtype=int)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            for i, centre in enumerate(centres):
+                b = along - sum(c * u for c, u in zip(centre, d) if c)
+                root = b * b - square * (sum((u - c) ** 2 for c, u in zip(centre, x)) - radius ** 2)
+                hit = (root > 0) & (b < 0)                                                   # ahead, and coming closer
+                t = np.where(hit, (-b - np.sqrt(np.where(hit, root, 0))) / square, np.inf)
+                nearer = (t > -1e-9 * self.cell[0]) & (t < distance)
+                distance[nearer], which[nearer] = t[nearer], i
+        distance, normal, wall = np.maximum(distance, 0), np.zeros((len(points), 3)), np.isfinite(distance)
+        normal[wall, :axes] = ((x + d * np.where(wall, distance, 0)).T - centres[which])[wall] / radius
+        return distance, normal
+
+    def _hit_one(self, points, directions):
+        """The same for one pore at the origin."""
         s, n = self.surface, len(points)
         start, stop, normal = np.full(n, -np.inf), np.full(n, np.inf), np.zeros((n, 3))
-        if self.porosity == 0:
-            return stop, normal
         with np.errstate(divide="ignore", invalid="ignore"):
             for direction, offset in zip(s["normals"], s["offsets"]):
                 speed, gap = directions @ direction, offset - points @ direction
@@ -562,8 +736,10 @@ class PorousLattice:
         return np.where((start > -1e-9 * edge) & (stop > start), np.maximum(start, 0), np.inf), normal
 
     def _fourier(self):
-        """Fourier's law on a grid, for one pore in a periodic cell."""
-        n = np.array([160, 160, 1]) if self.long else np.array([40, 40, 40])
+        """Fourier's law on a grid of one periodic cell."""
+        edges = self.cell / self.cell[0]                       # one cell may be longer along y, with more points there
+        n = np.array([160, 160 * round(np.ceil(edges[1])), 1]) if self.long else np.full(3, 56 if self.array == "fcc" else 40)
+        fine = n / np.where([True, True, not self.long], edges, 1)
         grid = np.stack(np.meshgrid(*[(np.arange(m) + 0.5) / m - 0.5 for m in n], indexing="ij"), axis=-1)
         solid = ~self._inside((grid * self.cell).reshape(-1, 3)).reshape(n)
         index, open_, out = np.arange(solid.size).reshape(n), [], np.full(3, 1 - self.porosity)
@@ -572,23 +748,24 @@ class PorousLattice:
         rows, columns, values = [], [], []
         for axis in range(3):
             i, j = index.ravel()[open_[axis]], np.roll(index, -1, axis).ravel()[open_[axis]]
-            w = np.full(i.size, float(n[axis]) ** 2)
+            w = np.full(i.size, fine[axis] ** 2)
             rows += [i, j, i, j]
             columns += [j, i, i, j]
             values += [-w, -w, w, w]
-        matrix = coo_matrix((np.concatenate(values), (np.concatenate(rows), np.concatenate(columns)))).tocsr()
-        waves = np.stack(np.meshgrid(*[2 * m * np.sin(np.pi * np.arange(m) / m) for m in n], indexing="ij"))
+        matrix = coo_matrix((np.concatenate(values), (np.concatenate(rows), np.concatenate(columns))),
+                            shape=(solid.size, solid.size)).tocsr()
+        waves = np.stack(np.meshgrid(*[2 * f * np.sin(np.pi * np.arange(m) / m) for m, f in zip(n, fine)], indexing="ij"))
         free = np.sum(waves ** 2, axis=0)                                     # the same problem without a pore, solved by FFT
         free[0, 0, 0] = np.inf
         guess = LinearOperator(matrix.shape, lambda b: np.fft.ifftn(np.fft.fftn(b.reshape(n)) / free).real.ravel())
         kept = 1 - solid.mean()
         for axis in range(2 if self.long else 3):
-            flow = open_[axis].reshape(n) * float(n[axis])                             # flux of a unit gradient through each face
+            flow = open_[axis].reshape(n) * fine[axis]                                 # flux of a unit gradient through each face
             solution, failed = cg(matrix, (flow - np.roll(flow, 1, axis)).ravel(), rtol=1e-5, maxiter=2000, M=guess)
             if failed:
                 raise RuntimeError("Fourier's law did not converge for this pore")
             solution = solution.reshape(n)
-            step = 1 + (np.roll(solution, -1, axis) - solution) * n[axis]
+            step = 1 + (np.roll(solution, -1, axis) - solution) * fine[axis]
             factor = np.mean(open_[axis].reshape(n) * step)
             # the grid holds a slightly different porosity; carry the strength of the pore over to the true one
             strength = ((1 - kept) / factor - 1) / kept
@@ -633,7 +810,7 @@ class PorousLattice:
         scattered, emitted = draw(weight), draw(spectrum.conductivity / spectrum.mean_free_path)
         length2 = float(np.sum(spectrum.conductivity * self.suppression(spectrum.mean_free_path))) / total
         # length2 is the typical squared step; the lag is long enough for a phonon to meet the pores
-        lag = max(int(np.ceil(0.5 * cell[0] ** 2 / length2)), 1)
+        lag = max(int(np.ceil(0.5 * self.pitch ** 2 / length2)), 1)
         lag = min(lag, 4000)
         every = max(lag // 2, 1)
         flights = int(flights or np.clip(12 * lag, 24, 20000))
@@ -646,20 +823,90 @@ class PorousLattice:
             if flight % every == 0:
                 track.append(position.copy())
             left = scattered(walkers) * random.exponential(size=walkers)
-            self._fly(points, _directions(walkers, random), left, position, random, emitted)
+            self._fly(points, _directions(walkers, random), left, position, random, emitted if self.walls == "thermal" else None)
         track = np.array(track)
         lag = max(lag // every, 1)
         lag = min(lag, (len(track) - 1) // 2)
         far, near = track[2 * lag:] - track[:-2 * lag], track[lag:] - track[:-lag]
         groups = np.array_split(np.arange(walkers), 20)
         slope = np.array([np.mean(far[:, g] ** 2, axis=(0, 1)) - np.mean(near[:, g] ** 2, axis=(0, 1)) for g in groups])
-        values = 1.5 * solid * total * slope / (lag * every)
+        values = 1.5 * solid * self.film_share * total * slope / (lag * every)
         value, error = values.mean(axis=0), values.std(axis=0, ddof=1) / np.sqrt(len(groups))
         if self.thickness is not None:
             value[2] = error[2] = np.nan
         return value, error
 
-    def _fly(self, points, directions, left, position, random, emitted):
+    def _walked(self, path, axis, valley=None):
+        """Suppression from the walk. ``valley`` holds the speeds along the axes of an ellipsoidal valley over the mean one."""
+        if self.porosity == 0 and self.thickness is None:
+            return np.ones_like(path)
+        if valley not in self._tables:
+            self._tables[valley] = self._tabulate(valley)
+        lengths, factor = self._tables[valley][axis], self.diffusive_factor[axis]
+        x, known = np.log(np.maximum(path, 1e-300) / self.pitch), np.log(_NODES)
+        length = np.interp(x, known, lengths)
+        # in long gaps between pores the length grows with the logarithm of the mean free path
+        slope = max(np.polyfit(known[-3:], lengths[-3:], 1)[0], 0)
+        length = np.where(x > known[-1], length + slope * (x - known[-1]), length)
+        return factor / (1 + path / length)
+
+    def _tabulate(self, valley, seed=0):
+        """The length l in suppression = diffusive_factor / (1 + L / l), for each axis and each mean free path in ``_NODES``."""
+        random, factor = np.random.default_rng(seed), self.diffusive_factor
+        kept = np.array([self._spread(x * self.pitch, self.walkers, random, valley) for x in _NODES]).T * self.film_share
+        round_ = self.shape in ("sphere", "cylinder")                                        # x and y, or all three, are alike
+        if round_:
+            alike = slice(3) if self.shape == "sphere" and self.array != "hexagonal" else slice(2)
+            kept[alike] = kept[alike].mean(axis=0)
+        lengths = _NODES * self.pitch / np.maximum(factor[:, None] / np.maximum(kept, 1e-12) - 1, 1e-9)
+        # at the shortest mean free path the walls change little, and the length magnifies the noise of that little
+        lengths[:, 0] = np.clip(lengths[:, 0], lengths[:, 1] / 1.5, lengths[:, 1] * 1.5)
+        return lengths
+
+    def _spread(self, path, walkers, random, valley=None):
+        """Conductivity along x, y and z over that of the solid crystal, from walkers with one mean free path.
+
+        The distance covered is recorded in steps of time rather than collisions. For long mean free paths, this takes far fewer
+        steps. The speed is 1, on average over the directions.
+        """
+        # long enough to pass many pores and, as far as this matters, to forget the first direction
+        lag = self.pitch * max(0.75 * self.pitch / path, min(3 * path / self.pitch, 40), 3)
+
+        def turn(n):
+            if valley is None:
+                return _directions(n, random), None
+            axes = (np.arange(3) + random.integers(3, size=n)[:, None]) % 3                  # a valley along x, y or z
+            scale = np.array(valley)[axes]
+            return _directions(n, random) * scale, scale
+
+        points = np.zeros((0, 3))
+        while len(points) < walkers:
+            new = (random.random((2 * walkers, 3)) - 0.5) * self.cell
+            points = np.concatenate([points, new[~self._inside(new)]])[:walkers]
+        directions, scale = turn(walkers)
+        left, position, track = path * random.exponential(size=walkers), np.zeros((walkers, 3)), [np.zeros((walkers, 3))]
+        for _ in range(10):
+            clock, active = np.full(walkers, lag / 2), np.arange(walkers)
+            while active.size:
+                step = np.minimum(left[active], clock[active])
+                x, d, moved = points[active], directions[active], position[active]
+                self._fly(x, d, step.copy(), moved, random, None, None if scale is None else scale[active])
+                points[active], directions[active], position[active] = x, d, moved
+                left[active] -= step
+                clock[active] -= step
+                active = active[clock[active] > 0]
+                left[active] = path * random.exponential(size=active.size)
+                new, size = turn(active.size)
+                directions[active] = new
+                if scale is not None:
+                    scale[active] = size
+            track.append(position.copy())
+        track = np.array(track)
+        far, near = track[6:] - track[:-6], track[2:] - track[:-2]                           # three lags and one
+        slope = np.mean(far ** 2, axis=(0, 1)) - np.mean(near ** 2, axis=(0, 1))
+        return (1 - self.porosity) * 3 * slope / (2 * 2 * lag * path)
+
+    def _fly(self, points, directions, left, position, random, emitted, scale=None):
         """Move every phonon until its flight ends, in place. ``position`` is the distance covered without the periodic jumps."""
         cell, half, film = self.cell, self.cell / 2, self.thickness is not None
         active = np.arange(len(points))
@@ -686,6 +933,11 @@ class PorousLattice:
             i = np.flatnonzero(wall)
             if i.size:
                 n = normal[i]
+                if scale is not None:                                                        # as seen in the round valley
+                    size = scale[active[i]]
+                    n = n * size
+                    n /= np.linalg.norm(n, axis=1)[:, None]
+                    d[i] /= size
                 rough = n + _directions(i.size, random)
                 rough /= np.linalg.norm(rough, axis=1)[:, None]
                 absorbed = np.ones(i.size, dtype=bool)
@@ -693,10 +945,10 @@ class PorousLattice:
                     absorbed = random.random(i.size) >= self.specularity
                     mirror = d[i] - 2 * np.sum(d[i] * n, axis=1)[:, None] * n
                     rough = np.where(absorbed[:, None], rough, mirror)
-                if self.walls == "thermal":
+                if emitted is not None:
                     j = active[i[absorbed]]
                     left[j] = emitted(j.size) * random.exponential(size=j.size)
-                d[i] = rough
-                x[i] += 1e-9 * cell[0] * n
+                d[i] = rough if scale is None else rough * size
+                x[i] += 1e-9 * cell[0] * normal[i]
             points[active], directions[active] = x, d
             active = active[wall | border]

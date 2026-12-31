@@ -698,6 +698,52 @@ def lattice():
     save(fig, "lattice")
 
 
+def dense_pores():
+    """Closely packed holes: calculated and measured heat conduction, and what they do to electrons, heat and ZT."""
+    from holey_silicon import FILMS, calculate
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.3))
+    with ProcessPoolExecutor() as pool:
+        films = list(pool.map(calculate, FILMS))
+        porosity = np.array([0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5])
+        curves = np.array(list(pool.map(_dense, porosity)))
+    neck = np.array([f[2] - f[3] for f in FILMS], dtype=float)
+    neck[5] *= 0.94                                                                    # two films have nearly the same neck
+    for x, (_, _, walks) in zip(neck, films):
+        a.plot([x, x], [walks[0], walks[-1]], color=BLUE, lw=5, alpha=0.3, solid_capstyle="round")
+    a.plot(neck, [w[0] for _, _, w in films], "o", ms=8, mfc="white", mec=BLUE, mew=2, label="calculated")
+    a.plot([], [], color=BLUE, lw=5, alpha=0.3, label="with up to 6 nm of dead silicon under the surfaces")
+    a.plot(neck, [f[5] * f[6] for f in FILMS], "D", ms=8, color=ORANGE, label="measured")
+    a.set(xscale="log", yscale="log", xlabel="Smallest distance between holes (nm)", ylim=(0.6, 60),
+          ylabel="Thermal conductivity (W m$^{-1}$ K$^{-1}$)", title="Silicon films with holes, 300 K")
+    a.set_xticks([15, 25, 50, 100], ["15", "25", "50", "100"])
+    a.set_xticks([], minor=True)
+    a.set_yticks([1, 3, 10, 30], ["1", "3", "10", "30"])
+    a.legend(fontsize=9, loc="upper left")
+    x = np.concatenate([[0], porosity])
+    curves = np.concatenate([np.ones((1, 4)), curves])
+    names = ("best $ZT$", "electrical conductivity", "volume factor alone", "lattice thermal conductivity")
+    for j, (color, name) in enumerate(zip((INK, BLUE, "#777777", ORANGE), names)):
+        b.plot(x, curves[:, j], color=color, lw=2 if j != 2 else 1.2, ls="--" if j == 2 else "-", label=name)
+        print(name, np.round(curves[:, j], 3))
+    b.set(xlabel="Porosity", ylabel="Relative to silicon without pores", ylim=(0, None), xlim=(0, 0.5),
+          title="Long round pores 34 nm apart, P-doped, 800 K")
+    b.legend(fontsize=9)
+    save(fig, "dense_pores")
+
+
+def _dense(porosity, pitch=34e-9, temperature=800):
+    """Best ZT, conductivity at the same doping, volume factor and lattice conductivity, over those without pores."""
+    model, density = te.bulk_silicon_model(), np.geomspace(5e25, 3e26, 7)
+    phonons = [te.silicon_phonons(temperature).with_dopants(model.state(temperature, n), "P") for n in density]
+    pores = te.PorousLattice("cylinder", (pitch * np.sqrt(porosity / np.pi), np.inf), porosity)
+    bulk, porous = model.solve(temperature, density), pores.transport(model, temperature, density)
+    heat, left = np.array([s.total for s in phonons]), np.array([pores.conductivity(s, method="walk") for s in phonons])
+    zt = porous.zt(left)
+    i = zt.argmax()
+    return (zt[i] / bulk.zt(heat).max(), (porous.conductivity / bulk.conductivity)[i], pores.diffusive_factor[0],
+            (left / heat)[i])
+
+
 def grain_barriers():
     """Barriers at grain boundaries: what passes, and what filtering brings with and without exchange of energy with phonons."""
     silicon, model, where = te.silicon(), te.bulk_silicon_model(), (500, 3e26)
@@ -747,5 +793,5 @@ def lorenz():
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
                  valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, medium_barriers, two_bands, lattice,
-                 doped_lattice, polar_phonons, compounds, grain_barriers):
+                 doped_lattice, dense_pores, polar_phonons, compounds, grain_barriers):
         draw()

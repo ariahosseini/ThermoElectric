@@ -27,6 +27,7 @@ from .materials import (
     IntervalleyPhonon,
     Material,
     gallium_arsenide,
+    lead_telluride,
     silicon,
     silicon_carbide,
     silicon_germanium,
@@ -45,8 +46,8 @@ __all__ = ["AlignedBands", "Band", "CarrierState", "EllipsoidalBand", "FitResult
            "align_sphere", "best_threshold", "bulk_silicon_model", "carrier_density", "carrier_state", "coefficients",
            "combine_bands", "constants", "datasets", "debye_length", "dopant_variance", "effective_medium",
            "fermi_dirac", "fermi_integral", "fermi_level", "fermi_window", "fit_conductivity", "gallium_arsenide",
-           "ideal_filtering", "io", "published", "screening_length", "silicon", "silicon_carbide", "silicon_germanium",
-           "silicon_germanium_phonons", "silicon_holes", "silicon_overlap", "silicon_phonons",
+           "ideal_filtering", "io", "lead_telluride", "published", "screening_length", "silicon", "silicon_carbide",
+           "silicon_germanium", "silicon_germanium_phonons", "silicon_holes", "silicon_overlap", "silicon_phonons",
            "silicon_pseudopotential", "total_density", "transport_tensors", "two_band_silicon", *_scattering]
 
 _RENAMED = {     # names of version 1 and their replacements

@@ -8,6 +8,7 @@ from scipy.sparse.linalg import spsolve
 from .carriers import carrier_state
 from .constants import Q
 from .scattering.base import Mechanism
+from .scattering.ellipsoid import cubic_average
 
 
 @dataclass(frozen=True)
@@ -124,17 +125,29 @@ class TransportModel:
         With polar optical phonons, carriers bring momentum from other energies. The Boltzmann equation is then solved for all
         energies together, and this is the time that gives the resulting current.
         """
-        return self._respond(state, self._transfers(state))[0]
+        return self._respond(state, self._systems(state))[0]
 
-    def _transfers(self, state):
-        return [t for m in self.scattering for t in getattr(m, "transfers", lambda s: ())(state)]
+    def _systems(self, state):
+        """Boltzmann equations to solve: share in the conductivity, rate and transfers of each.
 
-    def _respond(self, state, transfers, *forces):
-        """Drift per unit of force, divided by the velocity, s: for an electric field, then for other ``forces`` on the grid.
-
-        The equation is rate(E) x(E) - sum_i along_i(E) x(E + shift_i) = v(E) force(E), with x the mean free path.
+        There is one, or two for the current along and across the axis of an ellipsoidal valley if a mechanism tells them apart.
         """
-        total = sum(self.rates(state).values())
+        split = [(m, m.axes(state)) for m in self.scattering]
+        if all(axes is None for _, axes in split):
+            return [(1.0, sum(self.rates(state).values()), [t for m in self.scattering for t in m.transfers(state)])]
+        axes = [axes or [(m.rate(state), m.transfers(state))] * 2 for m, axes in split]
+        along = cubic_average(state.band, 1.0, 0.0)
+        return [(share, sum(a[i][0] for a in axes), [t for a in axes for t in a[i][1]])
+                for i, share in enumerate((along, 1 - along))]
+
+    def _respond(self, state, systems, *forces):
+        """Drift per unit of force, divided by the velocity, s: for an electric field, then for other ``forces`` on the grid."""
+        parts = [(share, self._drift(state, total, transfers, *forces)) for share, total, transfers in systems]
+        return [sum(share * times[i] for share, times in parts) for i in range(1 + len(forces))]
+
+    @staticmethod
+    def _drift(state, total, transfers, *forces):
+        """Solve rate(E) x(E) - sum_i along_i(E) x(E + shift_i) = v(E) force(E), with x the mean free path; return x / v."""
         if not transfers:
             with np.errstate(divide="ignore", invalid="ignore"):
                 time = np.where(total > 0, 1 / total, 0.0)
@@ -159,11 +172,12 @@ class TransportModel:
     def coefficients(self, state):
         """Conductivity, Seebeck coefficient, electronic thermal conductivity and mean energy of one carrier state, SI units."""
         sign = -1 if self.material.carrier == "n" else 1
-        transfers, excess = self._transfers(state), state.energy - state.fermi_level
+        systems, excess = self._systems(state), state.energy - state.fermi_level
         base = state.dos * state.velocity ** 2 / 3 * state.window
-        if not transfers:
-            return coefficients(state.energy, self.kernel(state), state.fermi_level, state.temperature, sign, state.integrate)
-        field, heat = self._respond(state, transfers, excess)
+        if not any(transfers for _, _, transfers in systems):
+            return coefficients(state.energy, base * self._respond(state, systems)[0], state.fermi_level, state.temperature, sign,
+                                state.integrate)
+        field, heat = self._respond(state, systems, excess)
         sigma, seebeck, _, mean = coefficients(state.energy, base * field, state.fermi_level, state.temperature, sign,
                                                state.integrate)
         # the current that a temperature gradient drives differs from the elastic one, so it is solved for separately

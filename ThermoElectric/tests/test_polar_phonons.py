@@ -4,6 +4,7 @@ import pytest
 
 import ThermoElectric as te
 from ThermoElectric.constants import EPS_0, HBAR_J, K_B, M_E, Q
+from ThermoElectric.scattering import ellipsoid, phonons
 
 GAAS = te.gallium_arsenide()
 PARABOLIC = GAAS.with_(band=te.EllipsoidalBand(0.063, 0.063))
@@ -28,7 +29,7 @@ def test_rate_against_the_closed_formula():
 
 
 def test_angles_against_direct_integration():
-    """Nonparabolic band with screening: average over the cosine itself."""
+    """Nonparabolic band with screening and the softer phonons that go with it: average over the cosine itself."""
     s = te.carrier_state(GAAS, 300.0, 5e23)
     band, w = GAAS.band, GAAS.polar_phonon_energy
     (_, out, along), _ = te.PolarOpticalPhonons()._channels(s)
@@ -39,11 +40,14 @@ def test_angles_against_direct_integration():
         k, k2, a = band.wavevector(e), band.wavevector(f), band.alpha
         q2 = k ** 2 + k2 ** 2 - 2 * k * k2 * x
         overlap = (np.sqrt((1 + a * e) * (1 + a * f)) + a * np.sqrt(e * f) * x) ** 2 / ((1 + 2 * a * e) * (1 + 2 * a * f))
-        angular = weight / 2 * overlap * q2 / (q2 + screened) ** 2
+        ratio = 10.89 / 12.9
+        soft = np.sqrt(ratio + (1 - ratio) * q2 / (q2 + screened)) * w
+        more = w / soft * (1 + 2 / np.expm1(soft / (K_B * 300))) / (1 + 2 / np.expm1(w / (K_B * 300)))
+        angular = weight / 2 * overlap * q2 / (q2 + screened) ** 2 * more
         empty = (1 + np.exp((s.fermi_level - e) / (K_B * 300))) / (1 + np.exp((s.fermi_level - f) / (K_B * 300)))
         front = 2 * np.pi / HBAR_J * Q ** 2 * w * contrast() / (2 * EPS_0) / np.expm1(w / (K_B * 300)) * band.dos_per_valley(f)
-        assert out[i] == pytest.approx(front * empty * angular.sum(), rel=1e-3)
-        assert along[i] == pytest.approx(front * empty * (angular * x).sum(), rel=1e-3)
+        assert out[0, i] == pytest.approx(front * empty * angular.sum(), rel=1e-3)
+        assert along[0, i] == pytest.approx(front * empty * (angular * x).sum(), rel=1e-3)
 
 
 def test_low_temperature_mobility():
@@ -72,13 +76,60 @@ def test_soft_phonons_scatter_elastically():
     assert r.lorenz == pytest.approx(3 * K_B ** 2, rel=0.01)
 
 
+def test_screening_against_the_thermal_motion_of_the_lattice():
+    """Classical limit: k_B T [1/eps_total without the ions - 1/eps_total with them] fixes how strong the field of the ions is."""
+    material = te.lead_telluride(300).with_(band=te.EllipsoidalBand(0.09, 0.09, 4), polar_phonon_energy=1e-4)
+    s = te.carrier_state(material, 300.0, 1e25)
+    eps, eps_s, band = 34.85, 356.8, material.band
+    screened = te.screening_length(band, eps, 1e25, 300.0) ** -2
+    x, weight = np.polynomial.legendre.leggauss(400)
+    i = 1000
+    q2 = 2 * band.wavevector(s.energy[i]) ** 2 * (1 - x)
+    square = Q * K_B * 300 / EPS_0 * (1 / (eps * (q2 + screened)) - 1 / (eps_s * q2 + eps * screened))                 # eV^2 m^3
+    exact = 2 * np.pi / HBAR_J * Q * band.dos_per_valley(s.energy[i]) * np.sum(weight / 2 * square)
+    assert te.PolarOpticalPhonons().rate(s)[i] == pytest.approx(exact, rel=5e-3)
+
+
+# ------------------------------------------------------------------ elongated valleys
+def test_elongated_valleys_against_the_elastic_solution():
+    """Soft phonons scatter elastically, which the separate code for inclusions in ellipsoidal valleys also solves."""
+    band = te.EllipsoidalBand(0.296, 0.0506, 4)
+    material = PARABOLIC.with_(band=band, polar_phonon_energy=1e-4)
+    s = te.carrier_state(material, 300.0, 1e25)
+    screened, i = 3e17, [600, 1200]
+    mechanism = te.PolarOpticalPhonons()
+    original, phonons.screening_length = phonons.screening_length, lambda *args: screened ** -0.5
+    try:
+        axes = mechanism.axes(s)
+    finally:
+        phonons.screening_length = original
+    eps, eps_s = material.high_frequency_dielectric_constant, material.dielectric_constant
+    element = lambda q: Q * K_B * 300 / EPS_0 * (1 / (eps * (q ** 2 + screened)) - 1 / (eps_s * q ** 2 + eps * screened))
+    exact = ellipsoid.born_rates(element, band, s.energy[i])
+    for (leave, transfers), rate in zip(axes, exact):
+        assert (leave - sum(along for _, along in transfers))[i] == pytest.approx(rate, rel=0.01)
+
+
+def test_nearly_round_valleys_give_the_spherical_result():
+    one, two = (te.TransportModel(GAAS.with_(band=te.EllipsoidalBand(0.063 * (1 + d), 0.063, 1, 0.62)), te.PolarOpticalPhonons())
+                .solve(300.0, 1e23) for d in (0.0, 1e-4))
+    for name in ("conductivity", "seebeck", "thermal_conductivity"):
+        assert getattr(two, name) == pytest.approx(getattr(one, name), rel=1e-3)
+
+
+def test_lead_telluride_against_measurements():
+    """Lightly doped, 300 K: 1900 cm^2/Vs (Allgaier, quoted in the thesis of M. Wagner, TU Wien, Sec. 5.4)."""
+    r = te.TransportModel(te.lead_telluride(300), [te.PolarOpticalPhonons(), te.AcousticPhonons()]).solve(300.0, 1e22)
+    assert r.mobility * 1e4 == pytest.approx(1900, rel=0.1)
+
+
 @pytest.mark.parametrize("density", [1e21, 1e24])
 def test_the_two_drives_obey_onsager(density):
     """The heat that a field drives equals the current that a temperature gradient drives."""
     model = te.TransportModel(GAAS, [te.PolarOpticalPhonons(), te.AcousticPhonons()])
     s = model.state(400.0, density)
     excess = s.energy - s.fermi_level
-    field, heat = model._respond(s, model._transfers(s), excess)
+    field, heat = model._respond(s, model._systems(s), excess)
     base = s.dos * s.velocity ** 2 * s.window
     assert s.integrate(base * field * excess) == pytest.approx(s.integrate(base * heat), rel=2e-3)
 
@@ -87,6 +138,37 @@ def test_gallium_arsenide_against_measurements():
     """Measured at 300 K: 8200 to 8900 cm^2/Vs, as collected in arXiv:1608.03514."""
     r = te.TransportModel(GAAS, [te.PolarOpticalPhonons(), te.AcousticPhonons()]).solve(300.0, 1e20)
     assert 8200 < r.mobility * 1e4 < 9500
+
+
+# ------------------------------------------------------------------ piezoelectric scattering
+def test_piezoelectric_rate_against_the_published_formula():
+    """Wolfe, Stillman & Lindley, J. Appl. Phys. 41, 3088 (1970): parabolic band, no screening; CGS units and V/cm."""
+    s = te.carrier_state(PARABOLIC, 77.0, 1e17)
+    c11, c12, c44 = 1.221e12, 0.566e12, 0.599e12
+    stiffness = 4 / ((c11 - c12 + 3 * c44) / 5) + 3 / ((3 * c11 + 2 * c12 + 4 * c44) / 5)
+    exact = 1.0524e7 * 1.41e7 ** 2 * stiffness * 0.063 ** 0.5 * 77 ** 0.5 * (s.energy[50:] / (K_B * 77)) ** -0.5
+    assert te.PiezoelectricPhonons(screening=False).rate(s)[50:] == pytest.approx(exact, rel=2e-3)
+
+
+def test_screened_piezoelectric_rate_against_direct_integration():
+    s = te.carrier_state(GAAS, 77.0, 1e23)
+    band, screened = GAAS.band, te.screening_length(GAAS.band, 12.9, 1e23, 77.0) ** -2
+    x, weight = np.polynomial.legendre.leggauss(2000)
+    for i in (400, 1200):
+        a, e = band.alpha, s.energy[i]
+        q2 = 2 * band.wavevector(e) ** 2 * (1 - x)
+        overlap = ((1 + a * e) + a * e * x) ** 2 / (1 + 2 * a * e) ** 2
+        square = Q * K_B * 77 * te.PiezoelectricPhonons.coupling(GAAS) / (12.9 * EPS_0) * q2 / (q2 + screened) ** 2 * overlap
+        exact = 2 * np.pi / HBAR_J * Q * band.dos_per_valley(e) * np.sum(weight / 2 * (1 - x) * square)
+        assert te.PiezoelectricPhonons().rate(s)[i] == pytest.approx(exact, rel=1e-3)
+
+
+def test_cold_gallium_arsenide():
+    """Lattice mobility at 77 K: 240 000 cm^2/Vs (Wolfe et al. 1970). It was twice that without piezoelectric scattering."""
+    usual = [te.PolarOpticalPhonons(), te.AcousticPhonons()]
+    without = te.TransportModel(GAAS, usual).solve(77.0, 1e19).mobility * 1e4
+    full = te.TransportModel(GAAS, [*usual, te.PiezoelectricPhonons()]).solve(77.0, 1e19).mobility * 1e4
+    assert full == pytest.approx(240e3, rel=0.27) and without > 1.6 * full
 
 
 def test_strong_elastic_scattering_takes_over():

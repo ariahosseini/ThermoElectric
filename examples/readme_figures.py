@@ -512,7 +512,8 @@ def polar_phonons():
 
     fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
     material, t = te.gallium_arsenide(), np.linspace(150, 500, 15)
-    full, out = (te.TransportModel(material, [m, te.AcousticPhonons()]) for m in (te.PolarOpticalPhonons(), OutOnly()))
+    full, out = (te.TransportModel(material, [m, te.AcousticPhonons(), te.PiezoelectricPhonons()])
+                 for m in (te.PolarOpticalPhonons(), OutOnly()))
     x, y = full.solve(t, 1e20), out.solve(t, 1e20)
     a.semilogy(t, x.mobility * 1e4, color=BLUE, label="Boltzmann equation solved over all energies")
     a.semilogy(t, y.mobility * 1e4, color=ORANGE, ls="--", label="every collision counted as a full loss")
@@ -533,6 +534,36 @@ def polar_phonons():
     b.minorticks_off()
     b.legend(fontsize=9, loc="upper right")
     save(fig, "polar_phonons")
+
+
+def compounds():
+    """Cold GaAs with and without piezoelectric scattering, and PbTe against the density of electrons."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    polar, acoustic, piezo = te.PolarOpticalPhonons(), te.AcousticPhonons(), te.PiezoelectricPhonons()
+    t = np.geomspace(40, 300, 24)
+    for mechanisms, color, ls, label in (([polar, acoustic, piezo], BLUE, "-", "all phonons"),
+                                         ([polar, acoustic], ORANGE, "--", "without piezoelectric scattering")):
+        r = te.TransportModel(te.gallium_arsenide(), mechanisms).solve(t, 1e19)
+        a.loglog(t, r.mobility * 1e4, color=color, ls=ls, label=label)
+    a.plot([77], [210e3], "o", color=INK, ms=6, label="purest sample of 1970, measured")
+    a.errorbar([300], [8550], [350], color=INK, capsize=4, lw=2)
+    a.set(xlabel="Temperature (K)", ylabel="Mobility (cm$^2$ V$^{-1}$ s$^{-1}$)", title="Pure GaAs")
+    a.set_xticks([50, 77, 150, 300], ["50", "77", "150", "300"])
+    a.set_xticks([], minor=True)
+    a.legend(fontsize=9)
+
+    n = np.geomspace(1e22, 6e25, 16)
+    for screening, color, ls, label in ((True, BLUE, "-", "phonons screened by the electrons"),
+                                        (False, ORANGE, "--", "no screening")):
+        model = te.TransportModel(te.lead_telluride(300), [te.PolarOpticalPhonons(screening), acoustic, te.IonizedImpurities()])
+        r = model.solve(300, n)
+        b.semilogx(n / 1e6, r.mobility * 1e4, color=color, ls=ls, label=label)
+        print("PbTe, screening", screening, (model.solve(300, np.array([1e22, 1e24, 1e25])).mobility * 1e4).round())
+    b.plot([1e16], [1900], "o", color=INK, ms=6, label="measured")
+    b.errorbar([1e19], [1442], [108], color=INK, capsize=4, lw=2)
+    b.set(xlabel=CM3, ylabel="Mobility (cm$^2$ V$^{-1}$ s$^{-1}$)", title="n-type PbTe at 300 K", ylim=(0, 3500))
+    b.legend(fontsize=9, loc="lower left")
+    save(fig, "compounds")
 
 
 def doped_lattice():
@@ -653,5 +684,5 @@ def lorenz():
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
                  valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands, lattice, doped_lattice,
-                 polar_phonons):
+                 polar_phonons, compounds):
         draw()

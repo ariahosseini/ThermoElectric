@@ -52,6 +52,10 @@ class Material:
         Relative permittivity above the frequencies of the lattice, for polar optical phonons.
     polar_phonon_energy : float
         Energy of the longitudinal optical phonons, eV.
+    piezoelectric_constant : float
+        e14 of a crystal with the structure of zinc blende, C/m^2.
+    elastic_constants : (float, float, float)
+        c11, c12 and c44 of a cubic crystal, Pa.
     dilatation_potential, shear_potential : float
         Deformation potentials of an ellipsoidal valley (Herring & Vogt), eV. ``PhononSpectrum.carrier_rate`` uses them.
     alloy_fraction, alloy_potential : float
@@ -78,6 +82,8 @@ class Material:
     hole_dos_mass: float | None = None
     high_frequency_dielectric_constant: float | None = None
     polar_phonon_energy: float | None = None
+    piezoelectric_constant: float | None = None
+    elastic_constants: tuple[float, float, float] | None = None
     dilatation_potential: float | None = None
     shear_potential: float | None = None
 
@@ -183,13 +189,32 @@ def gallium_arsenide():
     Mass 0.063 m_e, optical phonons of 8.55 THz (35.4 meV), density and longitudinal sound velocity from the Ioffe semiconductor
     database, https://www.ioffe.ru/SVA/NSM/Semicond/GaAs/. Dielectric constants 12.9 and 10.89 (the infrared refractive index
     squared). Nonparabolicity (1 - m)^2 / E_g = 0.62 1/eV (Kane). Acoustic potential 7.0 eV: Wolfe, Stillman & Lindley, J. Appl.
-    Phys. 41, 3088 (1970). Piezoelectric scattering, which counts at low temperature, is not included, nor are the L valleys,
-    which electrons reach above about 500 K.
+    Phys. 41, 3088 (1970), as are the piezoelectric constant (1.41e9 V/m times the permittivity) and the elastic constants at
+    77 K. The L valleys, which electrons reach above about 500 K, are not included.
     """
     return Material(
         name="GaAs", band=EllipsoidalBand(0.063, 0.063, 1, 0.62), dielectric_constant=12.9, mass_density=5317.0,
         sound_velocity=5.24e3, acoustic_deformation_potential=7.0, lattice_constant=5.65e-10, gap=(1.519, 5.405e-4, 204.0),
-        high_frequency_dielectric_constant=10.89, polar_phonon_energy=0.0354)
+        high_frequency_dielectric_constant=10.89, polar_phonon_energy=0.0354, piezoelectric_constant=0.161,
+        elastic_constants=(122.1e9, 56.6e9, 59.9e9))
+
+
+def lead_telluride(temperature=300.0):
+    """n-type lead telluride at one temperature in K: four elongated valleys, polar optical phonons.
+
+    All parameters are calculated from first principles by Cao et al., arXiv:1809.03799, Table I: masses 0.216 and 0.037 m_e at
+    0 K, gap 0.237 eV + 2.9e-4 eV/K, dielectric constants 356.8 and 34.85, optical phonons of 3.2 THz, elastic constants. In a
+    two-band Kane model the masses grow with the gap, and the nonparabolicity is one over the gap. So this function needs the
+    temperature: make one material for each. The acoustic potential of 6.6 eV gives the average over all directions and the
+    three acoustic branches for their dilatation and shear potentials, 0.37 and 7.03 eV, with the elastic constants.
+    """
+    gap = 0.237 + 2.9e-4 * float(temperature)
+    grown = gap / 0.237
+    return Material(
+        name="PbTe", band=EllipsoidalBand(0.216 * grown, 0.037 * grown, 4, 1 / gap), dielectric_constant=356.8,
+        mass_density=8160.0, sound_velocity=3.45e3, acoustic_deformation_potential=6.6, lattice_constant=6.46e-10,
+        gap=(0.237, -2.9e-4, 0.0), high_frequency_dielectric_constant=34.85, polar_phonon_energy=0.01323,
+        elastic_constants=(136.4e9, 3.8e9, 17.1e9), dilatation_potential=0.37, shear_potential=7.03)
 
 
 def silicon_carbide():

@@ -89,7 +89,7 @@ meet pores and inclusions of a given shape, size and barrier. It can take over t
 | [Phoebe](https://www.osti.gov/servlets/purl/1979473) (C++) | electron–phonon and phonon–phonon scattering from first principles | not described; one length for boundaries |
 | [OpenBTE](https://arxiv.org/abs/2106.02764) | heat carried by phonons through porous structures | yes, for phonons, on a mesh and for any geometry. ThermoElectric [does this](#heat-carried-by-the-lattice) for simple shapes, together with the electrons |
 
-Polar optical phonons, which matter in compounds such as GaAs, are also [included](#polar-optical-phonons), and solved without assuming a relaxation time.
+Polar optical phonons, which matter in compounds such as GaAs and PbTe, are also [included](#polar-optical-phonons), and solved without assuming a relaxation time.
 
 ## Install
 
@@ -173,7 +173,8 @@ checklist to go through before you publish.
 | Band | `EllipsoidalBand`, `TabulatedBand` | nonparabolic (Kane) valleys, or a first-principles table |
 | Acoustic phonons | `AcousticPhonons` | deformation potential, optional Ravich correction |
 | Intervalley phonons | `IntervalleyPhonons` | absorption and emission, six branches for silicon |
-| Polar optical phonons | `PolarOpticalPhonons` | Fröhlich coupling with screening; the Boltzmann equation solved over all energies |
+| Polar optical phonons | `PolarOpticalPhonons` | Fröhlich coupling with screening, spherical and elongated valleys; the Boltzmann equation solved over all energies |
+| Piezoelectric scattering | `PiezoelectricPhonons` | acoustic phonons in crystals such as GaAs, with screening |
 | Ionized impurities | `IonizedImpurities` | screening by all valleys (RPA) and exact phase shifts; Born and Thomas–Fermi as options |
 | Alloy disorder | `AlloyDisorder` | Harrison–Hauser |
 | Spheres and cylinders | `SphericalInclusions`, `CylindricalInclusions` | full solution of the wave equation, any barrier or well; ellipsoidal valleys for spheres |
@@ -362,7 +363,8 @@ $$
 $$
 
 with the static and high-frequency dielectric constants $\varepsilon_s$ and $\varepsilon_\infty$, the screening by free carriers $q_s$, and the overlap $G$ of the wave functions in a
-nonparabolic band.
+nonparabolic band. Many carriers also weaken the field that keeps the phonon at the frequency $\omega$. The phonon becomes softer and swings with a larger amplitude, which
+cancels part of the screening. The code includes this. It hardly matters in GaAs, where the two dielectric constants are close, but a lot in PbTe.
 
 These phonons change the energy of a carrier by tens of meV, but turn it only a little. It keeps much of its momentum and takes it along to another energy, so no
 relaxation time exists. `TransportModel` then solves the Boltzmann equation for all energies together (Rode's method):
@@ -375,7 +377,8 @@ Here $\ell$ is the mean free path along the field, and $1/\tau_\text{in}$ contai
 `PolarOpticalPhonons`, also next to pores, inclusions and impurities:
 
 ```python
-gaas = te.TransportModel(te.gallium_arsenide(), [te.PolarOpticalPhonons(), te.AcousticPhonons(), te.IonizedImpurities()])
+phonons = [te.PolarOpticalPhonons(), te.AcousticPhonons(), te.PiezoelectricPhonons()]
+gaas = te.TransportModel(te.gallium_arsenide(), [*phonons, te.IonizedImpurities()])
 gaas.solve(temperature=300, density=1e23).mobility * 1e4                                       # cm^2/(V s)
 gaas.with_(te.SphericalInclusions(radius=10e-9, volume_fraction=0.02, barrier=None)).solve(300, 1e23).seebeck
 ```
@@ -384,10 +387,39 @@ gaas.with_(te.SphericalInclusions(radius=10e-9, volume_fraction=0.02, barrier=No
 
 *Pure GaAs. The bar shows measured mobilities at 300 K, 8200 to 8900 cm²/Vs, as collected in [arXiv:1608.03514](https://arxiv.org/abs/1608.03514).*
 
-The model gives 9200 cm²/Vs at 300 K, with nothing fitted here. If every collision counted as a full loss of momentum, it would be 5200 (dashed). The right panel shows why:
+The model gives 8900 cm²/Vs at 300 K, with nothing fitted here. If every collision counted as a full loss of momentum, it would be 5000 (dashed). The right panel shows why:
 above 35 meV, electrons can emit a phonon and leave their state much faster, but the current they carry decays far more slowly.
 
 For another compound, give its `Material` a `high_frequency_dielectric_constant` and a `polar_phonon_energy` in eV.
+
+**Lead telluride** has four elongated valleys, and its masses grow with the temperature. So `lead_telluride` takes the temperature:
+
+```python
+pbte = te.TransportModel(te.lead_telluride(300), [te.PolarOpticalPhonons(), te.AcousticPhonons(), te.IonizedImpurities()])
+pbte.solve(temperature=300, density=1e25).seebeck * 1e6                                        # microvolts per kelvin
+```
+
+![Mobility of cold GaAs, and of PbTe against the density of electrons](docs/images/readme_compounds.png)
+
+*Left: the circle is the purest sample of Wolfe et al. (1970). Right: parameters from [first principles](https://arxiv.org/abs/1809.03799), nothing fitted. The circle is the measured mobility
+of [lightly doped PbTe](https://www.iue.tuwien.ac.at/phd/mwagner/node66.html), drawn at an arbitrary low density. The bar shows Hall mobilities at 10¹⁹ cm⁻³ as collected in that study.*
+
+Lightly doped PbTe comes out close to the measured mobility. With many electrons the model conducts too well: they screen the phonons, but measured mobilities do not rise.
+`PolarOpticalPhonons(screening=False)` is closer to them. Compare both when you study heavily doped PbTe.
+
+### Piezoelectric scattering
+
+In crystals without inversion symmetry, such as GaAs, acoustic phonons also set up an electric field. `PiezoelectricPhonons` adds this scattering, averaged over the
+directions of a crystal with the structure of zinc blende:
+
+$$
+|M|^2 = \frac{e^2 k_BT}{\varepsilon_s\varepsilon_0}\enspace K^2\enspace\frac{q^2}{(q^2+q_s^2)^2}\enspace G, \qquad
+K^2 = \frac{e_{14}^2}{\varepsilon_s\varepsilon_0}\left(\frac{12}{35\thinspace c_l}+\frac{16}{35\thinspace c_t}\right)
+$$
+
+Here $e_{14}$ is the piezoelectric constant, and $c_l$ and $c_t$ are the averaged elastic constants for longitudinal and transverse waves. It counts in pure and cold crystals: in
+GaAs it lowers the mobility by 40 % at 77 K, but by only 3 % at 300 K. Silicon, germanium and PbTe have inversion symmetry and no such scattering. For another compound, give its
+`Material` a `piezoelectric_constant` in C/m² and `elastic_constants` ($c_{11}$, $c_{12}$, $c_{44}$) in Pa.
 
 ### Alloy disorder
 
@@ -973,6 +1005,8 @@ acoustic phonons.*
 | P-doped nanocrystalline silicon, 320–1200 K, nothing fitted | Seebeck coefficient within 11 %; conductivity 2.2 to 2.6 times too high, as the model describes a crystal without grain boundaries or other defects |
 | The same with one parameter fitted to the conductivity | rms error 11 % for the conductivity (fitted) and 15 % for the Seebeck coefficient (predicted) |
 | Si₀.₇Ge₀.₃ at three doping levels, one alloy potential fitted | rms error 10 % for 15 conductivities; Seebeck coefficients predicted within 8 % |
+| GaAs without impurities, nothing fitted | 8900 cm²/Vs at 300 K, against 8200 to 8900 measured; 24 % above the published lattice mobility at 77 K |
+| n-type PbTe at 300 K, nothing fitted | 1820 cm²/Vs when lightly doped, against 1900 measured; 2800 at 10¹⁹ cm⁻³, about twice the measured value |
 | Lattice conductivity of pure silicon, 400–1200 K, nothing fitted | within 3 % up to 600 K, 11 % too high at 800 K and 20 % at 1200 K |
 | Lattice conductivity of undoped Si₀.₈Ge₀.₂ and Si₀.₇Ge₀.₃, 300–1000 K, nothing fitted | 12 to 17 % above a fit to measurements for a large crystal, 2 to 12 % for one of 1 mm; another set is about half |
 | Lattice conductivity of doped silicon at 300 K, nothing fitted | 10²⁰ cm⁻³ phosphorus takes 41 %, against 40 % from first principles; within 8 % of two measurements, but 30 to 65 % above a third one at 373 to 673 K |

@@ -4,6 +4,7 @@ import numpy as np
 from ..carriers import screening_length
 from ..constants import EPS_0, HBAR, HBAR_J, K_B, Q
 from .base import Mechanism
+from .ellipsoid import is_ellipsoidal, scaled_axes
 
 
 class AcousticPhonons(Mechanism):
@@ -69,14 +70,29 @@ class IntervalleyPhonons(Mechanism):
         return total
 
 
+def _overlap(alpha, before, after, cosine):
+    """Overlap of the wave functions in a nonparabolic band (Kane)."""
+    both = np.sqrt((1 + alpha * before) * (1 + alpha * after)) + alpha * np.sqrt(before * after) * cosine
+    return both ** 2 / ((1 + 2 * alpha * before) * (1 + 2 * alpha * after))
+
+
 class PolarOpticalPhonons(Mechanism):
     r"""Absorption and emission of polar (longitudinal) optical phonons, after Frohlich.
 
     .. math:: |M|^2 = \frac{e^2\hbar\omega}{2\varepsilon_0}\left(\frac{1}{\varepsilon_\infty}-\frac{1}{\varepsilon_s}\right)
-              \frac{q^2}{(q^2+q_s^2)^2}\enspace G
+              \frac{q^2}{(q^2+q_s^2)^2}\enspace G\enspace\frac{\omega\,(2n_q+1)}{\omega_q\,(2n+1)}
 
     G is the overlap of the wave functions in a nonparabolic band (Kane). The material needs ``dielectric_constant``,
     ``high_frequency_dielectric_constant`` and ``polar_phonon_energy``.
+
+    The last factor counts for many carriers. They weaken the field that holds the phonon at the frequency w, so it softens
+    towards that of the transverse phonons,
+
+    .. math:: \omega_q^2 = \omega^2\left[\frac{\varepsilon_\infty}{\varepsilon_s}
+              + \left(1-\frac{\varepsilon_\infty}{\varepsilon_s}\right)\frac{q^2}{q^2+q_s^2}\right]
+
+    A softer phonon has a larger amplitude. Without this factor, screening is far too strong where the two dielectric constants
+    differ much, as in PbTe.
 
     Parameters
     ----------
@@ -88,17 +104,24 @@ class PolarOpticalPhonons(Mechanism):
     -----
     These phonons change the energy of a carrier and mostly turn it by a small angle. No relaxation time describes that.
     ``rate`` is therefore the rate at which carriers leave a state, and :class:`~ThermoElectric.TransportModel` solves the
-    Boltzmann equation with the carriers that arrive from other energies. Valleys are taken as spheres with the same
-    number of states.
+    Boltzmann equation with the carriers that arrive from other energies. In ellipsoidal valleys it does so for the current along
+    and across the valley, with the momentum transfer of the real ellipsoid. In other bands, valleys are taken as spheres with
+    the same number of states. The energy that a carrier gives or takes stays that of the phonon without carriers.
     """
 
     name = "polar optical phonons"
 
     def __init__(self, screening=True):
         self.screening = screening
+        self._last = None, None
 
     def _channels(self, state):
-        """For absorption and emission: energy shift, rate out, and the same weighted with the cosine of the angle."""
+        """For absorption and emission: energy shift, rate out, and the same weighted with the cosine of the angle.
+
+        The rates have one row for each axis: one in a spherical valley, and along and across the axis of an ellipsoidal one.
+        """
+        if self._last[0] is state:
+            return self._last[1]
         eps_s, eps, w = state.material.need("dielectric_constant", "high_frequency_dielectric_constant", "polar_phonon_energy")
         if not 0 < eps < eps_s:
             raise ValueError("the high-frequency dielectric constant must be positive and below the static one")
@@ -106,28 +129,118 @@ class PolarOpticalPhonons(Mechanism):
         alpha, top = getattr(band, "alpha", 0.0), getattr(band, "energy_max", np.inf)
         screened = screening_length(band, eps, state.density, state.temperature) ** -2 if self.screening else 0.0
         strength = np.pi / HBAR * Q * w / EPS_0 * (1 / eps - 1 / eps_s)                         # eV m/s
-        quanta = 1 / np.expm1(w / (K_B * state.temperature))
+        half = w / (2 * K_B * state.temperature)
+        quanta = 1 / np.expm1(2 * half)
+
+        def field(q2):                                                                         # q^2 / (q^2 + q_s^2)^2, softened
+            soft = np.sqrt(eps / eps_s + (1 - eps / eps_s) * q2 / (q2 + screened))
+            return q2 / (q2 + screened) ** 2 * np.tanh(half) / (soft * np.tanh(half * soft))
+
         node, weight = np.polynomial.legendre.leggauss(40)
-        k = np.maximum(band.wavevector(e), 1.0)
+        k, channels = np.maximum(band.wavevector(e), 1.0), []
         for shift, number in ((w, quanta), (-w, quanta + 1)):
             final = np.clip(e + shift, 0, top)
             k2, open_ = np.maximum(band.wavevector(final), 1.0), e + shift > 0
             # integrate over ln q^2, in which the integrand is smooth, instead of over the cosine x
             low, high = 2 * np.log(np.maximum(np.abs(k - k2), 1e-9 * (k + k2))), 2 * np.log(k + k2)
             q2 = np.exp((high + low)[:, None] / 2 + (high - low)[:, None] / 2 * node)
-            x = ((k ** 2 + k2 ** 2)[:, None] - q2) / (2 * k * k2)[:, None]
-            measure = weight * ((high - low) / 2 / (2 * k * k2))[:, None] / 2                    # dx/2 = q^2 dln(q^2) / (4 k k')
-            overlap = (np.sqrt((1 + alpha * e) * (1 + alpha * final))[:, None] + alpha * np.sqrt(e * final)[:, None] * x) ** 2
-            overlap /= ((1 + 2 * alpha * e) * (1 + 2 * alpha * final))[:, None]
-            inner = measure * overlap * (q2 / (q2 + screened)) ** 2
+            x = np.clip(((k ** 2 + k2 ** 2)[:, None] - q2) / (2 * k * k2)[:, None], -1, 1)
+            measure = weight * ((high - low) / 2 / (2 * k * k2))[:, None] / 2 * q2               # dx/2 = dq^2 / (4 k k')
+            measure = measure * _overlap(alpha, e[:, None], final[:, None], x)
             front = strength * number * band.dos_per_valley(final) * _empty_ratio(state, shift) * open_
-            yield shift, front * inner.sum(axis=1), front * (inner * x).sum(axis=1)
+            inner = measure * field(q2)
+            leave, keep = inner.sum(axis=1)[None], (inner * x).sum(axis=1)[None]
+            if is_ellipsoidal(band):                                    # relative to the sphere this is smooth in the energy
+                here, few = np.arange(e.size), np.unique(np.append(np.arange(0, e.size, 8), e.size - 1))
+                axes = _ellipsoid_axes(band, k[few, None], k2[few, None], x[few], measure[few], field)
+                sphere = leave[0]
+                leave, keep = (np.array([sphere * np.interp(here, few, y / sphere[few]) for y in both]) for both in axes)
+            channels.append((shift, front * leave, front * keep))
+        self._last = state, channels
+        return channels
 
     def rate(self, state):
-        return sum(out for _, out, _ in self._channels(state))
+        out = sum(leave for _, leave, _ in self._channels(state))
+        return out[0] if len(out) == 1 else (out[0] + 2 * out[1]) / 3
 
     def transfers(self, state):
-        return [(shift, along) for shift, _, along in self._channels(state)]
+        return [(shift, keep[0] if len(keep) == 1 else (keep[0] + 2 * keep[1]) / 3) for shift, _, keep in self._channels(state)]
+
+    def axes(self, state):
+        """Along and across the axis of an ellipsoidal valley: rate out and transfers. None for a spherical valley."""
+        if not is_ellipsoidal(state.band):
+            return None
+        channels = self._channels(state)
+        return [(sum(leave[i] for _, leave, _ in channels), [(shift, keep[i]) for shift, _, keep in channels]) for i in (0, 1)]
 
 
-__all__ = ["AcousticPhonons", "IntervalleyPhonons", "PolarOpticalPhonons", "ravich_factor"]
+def _ellipsoid_axes(band, k, k2, x, measure, field):
+    """Averages over an ellipsoidal valley, scaled to a sphere: 3 <W n_i^2> and 3 <W n_i n'_i>, for i along and across the axis.
+
+    n and n' are the scaled directions before and after, x is the cosine between them, and ``measure`` its weight. The size of
+    the real momentum transfer also depends on the angle between n and the axis, and on the side to which the carrier turns.
+    """
+    along, across = scaled_axes(band)
+    node, weight = np.polynomial.legendre.leggauss(12)
+    turns = (np.arange(8) + 0.5) * np.pi / 8
+    leave, keep = np.zeros((2, len(k))), np.zeros((2, len(k)))
+    sine = np.sqrt(1 - x ** 2)
+    for c, part in zip(node[6:], weight[6:] / len(turns)):                                     # c and -c are equivalent
+        s = np.sqrt(1 - c ** 2)
+        for turn in turns:
+            c2, s2 = c * x - s * sine * np.cos(turn), s * x + c * sine * np.cos(turn)           # n' along the axis, and along n
+            q2 = along ** 2 * (k * c - k2 * c2) ** 2 + across ** 2 * ((k * s - k2 * s2) ** 2 + (k2 * sine * np.sin(turn)) ** 2)
+            inner = part * measure * field(np.maximum(q2, 1.0))
+            whole = inner.sum(axis=1)
+            leave += 3 * whole * np.array([[c ** 2], [s ** 2 / 2]])
+            keep += 3 * np.array([c * (inner * c2).sum(axis=1), s / 2 * (inner * s2).sum(axis=1)])
+    return leave, keep
+
+
+class PiezoelectricPhonons(Mechanism):
+    r"""Acoustic phonons that polarize a crystal without inversion symmetry, with the structure of zinc blende.
+
+    .. math:: |M|^2 = \frac{e^2 k_B T}{\varepsilon_s\varepsilon_0}\enspace K^2\enspace\frac{q^2}{(q^2+q_s^2)^2}\enspace G,\qquad
+              K^2 = \frac{e_{14}^2}{\varepsilon_s\varepsilon_0}\left(\frac{12}{35\,c_l}+\frac{16}{35\,c_t}\right)
+
+    K is the electromechanical coupling, averaged over the directions (Zook, Phys. Rev. 136, A869 (1964)), and G the overlap of
+    the wave functions in a nonparabolic band. The scattering is elastic and counts at low temperature in pure crystals. The
+    material needs ``piezoelectric_constant`` and ``elastic_constants``. Elongated valleys are taken as spheres with the same
+    number of states.
+
+    Parameters
+    ----------
+    screening : bool
+        Screen the field of the phonons with the free carriers, with the static dielectric constant.
+    """
+
+    name = "piezoelectric phonons"
+
+    def __init__(self, screening=True):
+        self.screening = screening
+
+    @staticmethod
+    def coupling(material):
+        """Square of the electromechanical coupling, averaged over all directions."""
+        e14, (c11, c12, c44) = material.need("piezoelectric_constant", "elastic_constants")
+        longitudinal, transverse = (3 * c11 + 2 * c12 + 4 * c44) / 5, (c11 - c12 + 3 * c44) / 5
+        return e14 ** 2 / (material.dielectric_constant * EPS_0) * (12 / longitudinal + 16 / transverse) / 35
+
+    def rate(self, state):
+        m, band, e = state.material, state.band, state.energy
+        eps, alpha = m.dielectric_constant, getattr(band, "alpha", 0.0)
+        k2 = np.maximum(band.wavevector(e), 1.0)[:, None] ** 2
+        screened = screening_length(band, eps, state.density, state.temperature) ** -2 if self.screening else 0.0
+        node, weight = np.polynomial.legendre.leggauss(40)
+        # u = ln(q^2 + q_s^2) is a smooth variable also where the screening is weak
+        low, high = np.log(np.maximum(screened, 1e-12 * k2)), np.log(4 * k2 + screened)
+        both = np.exp((high + low) / 2 + (high - low) / 2 * node)
+        q2 = np.clip(both - screened, 0, 4 * k2)
+        # (1 - x) dx/2 = q^2 dq^2 / (8 k^4), dq^2 = (q^2 + q_s^2) du
+        inner = weight * (high - low) / 2 * q2 ** 2 / (8 * k2 ** 2 * both)
+        inner = inner * _overlap(alpha, e[:, None], e[:, None], 1 - q2 / (2 * k2))
+        strength = Q * K_B * state.temperature * self.coupling(m) / (eps * EPS_0)               # eV^2 m
+        return 2 * np.pi / HBAR * strength * band.dos_per_valley(e) * inner.sum(axis=1)
+
+
+__all__ = ["AcousticPhonons", "IntervalleyPhonons", "PiezoelectricPhonons", "PolarOpticalPhonons", "ravich_factor"]

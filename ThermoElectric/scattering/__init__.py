@@ -13,9 +13,10 @@ from .inclusions import (
     form_factor,
 )
 from .oriented import OrientedInclusions
-from .phonons import AcousticPhonons, IntervalleyPhonons, PolarOpticalPhonons
+from .phonons import AcousticPhonons, IntervalleyPhonons, PiezoelectricPhonons, PolarOpticalPhonons
 
 __all__ = ["AcousticPhonons", "AlignedInclusions", "AlloyDisorder", "BornInclusions", "BoundaryPotential", "ConstantLifetime",
            "ConvexPores", "CustomRate", "CylindricalInclusions", "GrainBoundaries", "IntervalleyPhonons", "IonizedImpurities",
-           "Mechanism", "OrientedInclusions", "PolarOpticalPhonons", "SphericalInclusions", "born_validity",
-           "brooks_herring_rate", "conwell_weisskopf_rate", "form_factor", "strongly_screened_rate", "trap_barrier"]
+           "Mechanism", "OrientedInclusions", "PiezoelectricPhonons", "PolarOpticalPhonons", "SphericalInclusions",
+           "born_validity", "brooks_herring_rate", "conwell_weisskopf_rate", "form_factor", "strongly_screened_rate",
+           "trap_barrier"]

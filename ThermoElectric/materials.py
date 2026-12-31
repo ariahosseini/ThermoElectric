@@ -52,6 +52,8 @@ class Material:
         Relative permittivity above the frequencies of the lattice, for polar optical phonons.
     polar_phonon_energy : float
         Energy of the longitudinal optical phonons, eV.
+    dilatation_potential, shear_potential : float
+        Deformation potentials of an ellipsoidal valley (Herring & Vogt), eV. ``PhononSpectrum.carrier_rate`` uses them.
     alloy_fraction, alloy_potential : float
         Atomic fraction x and alloy scattering potential in eV.
     gap : (float, float, float)
@@ -76,6 +78,8 @@ class Material:
     hole_dos_mass: float | None = None
     high_frequency_dielectric_constant: float | None = None
     polar_phonon_energy: float | None = None
+    dilatation_potential: float | None = None
+    shear_potential: float | None = None
 
     def __post_init__(self):
         if self.carrier not in ("n", "p"):
@@ -123,11 +127,14 @@ def silicon(alpha=0.5):
 
     Masses 0.98 and 0.19 m_e, six valleys. Phonons: Jacoboni & Reggiani, Rev. Mod. Phys. 55, 645 (1983)
     (9.0 eV acoustic potential, 9.0 km/s, six intervalley branches). Gap: Varshni fit 1.17 eV, 4.73e-4 eV/K, 636 K.
+    Dilatation and shear potential, for phonons scattered by electrons: 1.01 and 8.84 eV, calculated from first principles by
+    Li, Graziosi & Neophytou, arXiv:2104.08998.
     """
     return Material(
         name="Si", band=EllipsoidalBand(0.98, 0.19, 6, alpha), dielectric_constant=11.7, mass_density=2329.0,
         sound_velocity=9.0e3, acoustic_deformation_potential=9.0, intervalley_phonons=SILICON_INTERVALLEY,
         lattice_constant=5.431e-10, gap=(1.17, 4.73e-4, 636.0), hole_dos_mass=1.0,
+        dilatation_potential=1.01, shear_potential=8.84,
     )
 
 

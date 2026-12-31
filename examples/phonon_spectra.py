@@ -28,14 +28,11 @@ import phono3py
 from phonopy import Phonopy
 
 import ThermoElectric as te
-from ThermoElectric.constants import HBAR_J, K_B, Q
 
 TEMPERATURES = np.arange(300, 1301, 100)
 COARSE, FINE = 21, 101
 MASS = {"Si": 28.0855, "Ge": 72.63}
 ISOTOPES = 2.01e-4                                                          # mass variance of natural silicon
-# shares of the conductivity between which the mean free paths are averaged; fine where the shortest paths are
-EDGES = np.concatenate([[0], np.geomspace(1e-4, 0.02, 12), np.linspace(0.03, 1, 98)])
 OUT = pathlib.Path(te.__file__).parent / "data" / "phonons"
 
 
@@ -58,7 +55,7 @@ def three_phonon(folder, germanium):
 
 
 def fine(folder, file, germanium, mesh=FINE):
-    """Spectra at all temperatures on the fine harmonic mesh."""
+    """Phonons of the fine harmonic mesh in groups of one branch and a narrow range of frequencies."""
     mean, spread = masses(germanium)
     source = phono3py.load(pathlib.Path(folder) / "phono3py_disp.yaml", fc2_filename=pathlib.Path(folder) / "fc2.hdf5",
                            fc3_filename=pathlib.Path(folder) / "fc3.hdf5", log_level=0)
@@ -67,20 +64,26 @@ def fine(folder, file, germanium, mesh=FINE):
     phonons.force_constants = source.fc2
     phonons.run_mesh([mesh] * 3, with_group_velocities=True, is_gamma_center=True)
     f, weight = phonons.mesh.frequencies, phonons.mesh.weights[:, None] * np.ones(6)                           # THz
+    weight /= phonons.mesh.weights.sum()
     speed = np.linalg.norm(phonons.mesh.group_velocities, axis=-1) * 100                                       # m/s
-    omega = 2 * np.pi * 1e12 * f
+    omega, volume = 2 * np.pi * 1e12 * f, phonons.primitive.volume * 1e-30
+    points, reciprocal = phonons.mesh.qpoints, 2 * np.pi * np.linalg.inv(phonons.primitive.cell) * 1e10
+    shifts = np.array(list(np.ndindex(3, 3, 3))) - 1
+    wave = np.min([np.linalg.norm((points - np.round(points) + s) @ reciprocal.T, axis=1) for s in shifts], axis=0)  # 1/m
+    wave = wave[:, None] * np.ones(6)
 
     edges = np.linspace(0, f.max() * 1.001, 300)
     density = np.histogram(f, edges, weights=weight)[0] / weight.sum() / np.diff(edges)
     middle = (edges[1:] + edges[:-1]) / 2
     low = middle < 1.5                                                                                         # Debye's law
     density[low] = middle[low] ** 2 * np.sum(density[low] * middle[low] ** 2) / np.sum(middle[low] ** 4)
-    disorder = np.pi / 2 * spread * omega ** 2 * np.interp(f, middle, density) / (2 * np.pi * 1e12)
+    density = np.interp(f, middle, density)
+    disorder = np.pi / 2 * spread * omega ** 2 * density / (2 * np.pi * 1e12)
 
-    spectra = []
+    rates = []
     with h5py.File(file) as data:
         known, share = data["frequency"][:], data["weight"][:][:, None] * np.ones(6)
-        for i, t in enumerate(TEMPERATURES):
+        for i in range(len(TEMPERATURES)):
             gamma, rate = data["gamma"][i], np.zeros_like(f)
             for b in range(6):
                 use = (known[:, b] > 0.2) & (gamma[:, b] > 0)
@@ -89,26 +92,31 @@ def fine(folder, file, germanium, mesh=FINE):
                 near = np.exp(-((grid[:, None] - x) / 0.08) ** 2 / 2) * share[use, b]
                 mean_scaled = near @ scaled / near.sum(axis=1)
                 rate[:, b] = 4 * np.pi * 1e12 * f[:, b] ** 2 / np.interp(np.log(np.maximum(f[:, b], 1e-3)), grid, mean_scaled)
-            keep = f > 0.01
-            z = HBAR_J * omega[keep] / (K_B * Q * t)
-            heat = K_B * Q * z ** 2 * np.exp(z) / np.expm1(z) ** 2
-            path = speed[keep] / (rate[keep] + disorder[keep])
-            part = heat * speed[keep] * path / 3 * weight[keep] / phonons.mesh.weights.sum() / (phonons.primitive.volume * 1e-30)
-            use = path > 0
-            spectra.append(te.PhononSpectrum(path[use], part[use], float(t)))
-    return spectra
+            rates.append(rate + disorder)
+
+    groups, borders = [], np.concatenate([np.geomspace(0.05, 1, 9), np.arange(1.25, f.max() + 0.25, 0.25)])
+    for b in range(6):
+        for start, stop in zip(borders[:-1], borders[1:]):
+            use = (f[:, b] >= start) & (f[:, b] < stop) & (speed[:, b] > 0)
+            w = weight[use, b]
+            if use.sum() == 0:
+                continue
+            flow = w * speed[use, b]
+            groups.append([b + 1, *(np.average(x[use, b], weights=flow) for x in (f, wave)), flow.sum() / w.sum(),
+                           w.sum() / volume, np.average(density[use, b], weights=flow),
+                           *(np.sum(flow * speed[use, b] / r[use, b]) / flow.sum() for r in rates)])
+    return np.array(groups)
 
 
-def write(name, spectra):
-    """One row per share of the conductivity, one column per temperature. The first row holds the conductivity itself."""
-    binned = [s.binned(EDGES) for s in spectra]
+def write(name, groups):
+    """One row per group of phonons, with a mean free path for each temperature."""
     with open(OUT / name, "w") as file:
-        file.write("from,to," + ",".join(f"{t:g}" for t in TEMPERATURES) + "\n")
-        file.write("0,1," + ",".join(f"{s.total:.5g}" for s in binned) + "\n")
-        for i in range(len(EDGES) - 1):
-            paths = ",".join(f"{s.mean_free_path[i] * 1e9:.5g}" for s in binned)                              # nm
-            file.write(f"{EDGES[i]:.6g},{EDGES[i + 1]:.6g},{paths}\n")
-    print(name, *[f"{s.temperature:g} K {s.total:.1f}" for s in spectra], sep="  ")
+        file.write("branch,frequency_THz,wave_number_1/nm,speed_m/s,states_1/nm^3,density_1/THz,"
+                   + ",".join(f"{t:g}" for t in TEMPERATURES) + "\n")
+        for b, f, wave, speed, states, density, *paths in groups:
+            file.write(f"{b:.0f}," + ",".join(f"{x:.5g}" for x in (f, wave * 1e-9, speed, states * 1e-27, density,
+                                                                 *(1e9 * p for p in paths))) + "\n")
+    print(name, len(groups), "groups")
 
 
 if __name__ == "__main__":

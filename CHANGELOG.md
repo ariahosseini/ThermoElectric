@@ -18,6 +18,10 @@
 - `PiezoelectricPhonons`: scattering by the field of acoustic phonons in crystals such as GaAs.
 - `PorousLattice`: lattice thermal conductivity of a crystal with pores of the shapes that also scatter electrons, and of films with holes,
   from a closed formula or from a random walk of phonons that solves the Boltzmann equation for a periodic array.
+- Closely packed pores: `PorousLattice(array="hexagonal")` and `"fcc"`, and `method="walk"` for `suppression` and `conductivity`, which follows phonons through the
+  array once and then serves every spectrum. `PorousLattice.transport` does the same for electrons in ellipsoidal valleys.
+- `PorousLattice.with_dead_layer`: oxide or damage under the walls. `examples/holey_silicon.py` compares ten films with measurements.
+- `effective_medium.cylinders_across` and `spheres` take the kind of `array`, for pores that nearly touch.
 - `PhononSpectrum`, `silicon_phonons` and `silicon_germanium_phonons`: how much heat each phonon mean free path carries, from first
   principles. In silicon-germanium, the random places of light and heavy atoms also speed up the scattering of slow phonons by each other.
   `PhononSpectrum.from_phono3py` reads other materials (`pip install "ThermoElectric[phonons]"`).

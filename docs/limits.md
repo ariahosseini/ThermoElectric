@@ -20,9 +20,9 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | `silicon_holes` below room temperature | the 44 meV spin–orbit splitting is left out | use it from 300 K up |
 | `for_minority`: minority carriers above 10 % of the majority | they screen too, which Poisson's equation leaves out; a warning tells you | stay at lower temperature or higher doping |
 | Mean free path near the wavelength (a few nm) | the Boltzmann equation stops being reliable | treat the result as an effective description |
-| Large volume fraction of inclusions | they no longer scatter independently | keep it to a few percent |
+| Large volume fraction of inclusions | they no longer scatter independently | keep it to a few percent, or use `PorousLattice.transport` for pores |
 | `OrientedInclusions` with `barrier=None` and pores of a few nm | the wavelength is no longer small; for long round pores of 3 nm radius the rate is 10 to 30 % too low between 0.03 and 0.3 eV | compare with `CylindricalInclusions` or `SphericalInclusions` of the same size |
-| Pores closer than the mean free path | the effective-medium factor and the scattering overlap | check both limits |
+| Pores closer than the mean free path | the effective-medium factor and the scattering overlap | use `PorousLattice.transport` for electrons and `method="walk"` for phonons |
 | High barriers in `BornInclusions` or `OrientedInclusions` | the rate is far too large | use the exact classes, or `barrier=None` for pores; the warning tells you |
 | `FullBand`: coarse mesh | the band edge and the lowest energies suffer first: in silicon the density of states 4 meV above the edge is 20 % too low with 24 points per direction and 4 to 6 % with 40 to 48 | repeat with a finer mesh, or a larger `multiple` and `derivatives=True` |
 | `FullBand`: valleys that meet | phonons and impurities still use the average over the surface and a fixed number of valleys | compare with an ellipsoidal band |
@@ -50,9 +50,12 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | `silicon_germanium_phonons`, undoped | phonons below 0.7 THz, which carry 65 % of the heat at 300 K, follow a law found for faster ones. The result is up to 20 % above a fit to measurements, which differ among each other by a factor of two | compare with a measured value |
 | `silicon_germanium_phonons` with dopants | 26 to 42 % above a measured sample between 315 and 1000 K for grains of 5 µm, 3 to 14 % for 1 µm. The size of its grains is not known, and real samples also hold clusters of dopants, pores and oxide | use the measured size of the grains, `measured=True` above 700 K, and read the result as an upper estimate |
 | `silicon_phonons` above 800 K | scattering of four phonons is missing: the conductivity is 20 % too high at 1000 to 1200 K, and silicon-germanium inherits part of this | use `measured=True` |
-| `PorousLattice` with pores or walls a few nm apart | phonons are treated as particles with bulk properties; measured conductivities of meshes with a 34 nm pitch are several times lower | treat the result as an upper estimate |
-| `PorousLattice.conductivity` for more than about 10 % porosity | the closed formula assumes pores that are far apart. At 25 %, a spectrum of silicon gives errors of a few percent for round pores and up to 20 % for triangles; for a single, very long mean free path, up to 35 % | compare with `walk` |
-| `PorousLattice.walk` for pores more than about 300 nm apart | it takes minutes, as phonons need many collisions to pass a pore | use the formula, which is best there |
+| `PorousLattice` with less than about 50 nm between pores | phonons are treated as particles with bulk properties. Measured films with 16 to 40 nm between the holes conduct 2 to 12 times less than calculated, and close packing does not explain it | treat the result as an upper estimate; test a dead layer with `with_dead_layer` |
+| `PorousLattice.conductivity` for more than about 10 % porosity | the closed formula treats every pore on its own. For a spectrum of silicon and round pores it is 5 to 14 % too low at 50 %, and at 25 % up to 20 % off for triangles; for a single, very long mean free path, up to 40 % at 35 % | use `method="walk"` |
+| `PorousLattice.walk` for pores more than about 300 nm apart | it takes minutes, as phonons need many collisions to pass a pore | use `method="walk"`, which takes seconds for any distance |
+| `PorousLattice.transport`: pores or walls less than about 10 nm apart | electrons are treated as particles, although their wavelength is a few nm | treat the result as an estimate |
+| `PorousLattice.transport`: valleys | every collision in the crystal may move an electron to any valley. If electrons stayed in their valley, long pores would cost more: at first order 2.5 φ instead of 2 φ in silicon | measured films with 120 nm between the holes follow 2 φ; read results for a few nm as upper estimates |
+| `PorousLattice.transport`: traps on the walls | they can remove carriers and deplete the silicon next to a hole | give the measured density; use `with_dead_layer` for the depleted depth |
 
 **Fitted factors.** `IonizedImpurities(empirical_factor=...)` is a number for one sample over the range of its data. Report it
 as a fit.

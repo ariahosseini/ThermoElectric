@@ -188,6 +188,7 @@ checklist to go through before you publish.
 | Grain boundaries as weak scatterers | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
 | Barriers at grain boundaries | `PolycrystalModel`, `GrainBarrier` | grains and barriers in series: tunnelling, trapped charge, partly covered boundaries, and electrons that exchange energy with phonons in between |
 | Lattice thermal conductivity | `PorousLattice`, `silicon_phonons`, `silicon_germanium_phonons` | first-principles phonons, scattered by dopants, free carriers and grains; closed formula or random walk around pores and through films |
+| Closely packed pores | `PorousLattice.transport`, `method="walk"` | electrons and phonons followed through the same square, hexagonal or fcc array, with ellipsoidal valleys for the electrons and an optional dead layer under the walls |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
 | Energy filtering | `ideal_filtering`, `best_threshold`, `PhenomenologicalFilter` | upper bound, or a constant extra rate |
 | Fitting | `fit_conductivity` | fits the conductivity only, so the Seebeck coefficient stays a prediction |
@@ -517,6 +518,8 @@ $\kappa_e$ and the lattice thermal conductivity by the same factor (`effective_m
 | spherical pores | 2(1 − φ)/(2 + φ) |
 | parallel cylinders, current across them | (1 − φ)/(1 + φ) |
 | parallel pores of any shape, current along them | 1 − φ |
+
+For pores closer than the mean free path, see [Closely packed pores](#closely-packed-pores).
 
 ![Power factor of porous silicon against doping and pore radius](docs/images/readme_pores.png)
 
@@ -1078,10 +1081,49 @@ periodic array of pores, which solves the Boltzmann equation for that array with
 - **Include the dopants and the grains.** Both already stop part of the heat, so pores have less to gain. With the phonons of undoped silicon, the same pores of
   1.5 nm seem to raise $ZT$ 2.8 times. Add grains with `with_grains`.
 - **The formula is accurate for few pores.** At 5 % porosity it agrees with the random walk within about 5 % for spheres, cubes and round pores, and 12 % for long pores with
-  flat sides. Closer pores shade each other, so use `walk` above about 10 %.
+  flat sides. For closer pores, see [Closely packed pores](#closely-packed-pores).
 
 `te.PhononSpectrum.from_phono3py` reads the phonons of any other material from [phono3py](https://doi.org/10.1103/PhysRevB.91.094306). The
 [comparison with measurements](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#heat-carried-by-the-lattice) covers bulk silicon, films with holes and silicon-germanium.
+
+### Closely packed pores
+
+The formulas above add up pores one by one. In a dense array, pores shade each other, and the walls and the lost volume act together. `PorousLattice` can
+follow phonons and electrons through the whole array instead:
+
+```python
+holes = te.PorousLattice("cylinder", (11e-9, np.inf), porosity=0.35, array="hexagonal")       # or "square"; "fcc" for closed pores
+holes.pitch                                                                                   # distance between the centres, 35 nm
+phonons = te.silicon_phonons(800).with_dopants(te.bulk_silicon_model().state(800, 1e26), "P")
+electrons = holes.transport(te.bulk_silicon_model(), temperature=800, density=1e26)           # the lost volume is included
+electrons.zt(holes.conductivity(phonons, method="walk"))                                      # 0.27, against 0.13 without pores
+holes.with_dead_layer(2e-9).conductivity(phonons, method="walk")                              # 2 nm of oxide or damage under every wall
+```
+
+- **One walk serves every spectrum.** With rough or smooth walls that keep the frequency, the share $S(\Lambda)$ of the conductivity that is left depends only on the
+  mean free path and the geometry. The code follows 12 000 particles at seven mean free paths, which takes about 5 to 20 seconds for each geometry, and
+  then calculates all temperatures and dopings at once.
+- **Electrons use the same array.** At each energy, $S$ at the mean free path $v\tau$ multiplies the contribution to the current. Electrons fly with the velocities of an
+  ellipsoidal valley and may change the valley when something scatters them in the crystal. For few smooth pores, the result agrees with the rates
+  of `OrientedInclusions` within 3 %.
+- **A dead layer** makes the pores wider and a film thinner. Electron microscopes show 1 to 3 nm of oxide on the walls of holes in silicon.
+
+![Thermal conductivity of silicon films with holes, calculated and measured, and electrical conductivity, lattice conductivity and ZT against porosity](docs/images/readme_dense_pores.png)
+
+*Left: ten films from six studies, nothing fitted. Values are for the cross-section of the whole film, holes included. Right: current and heat across the pores.
+The curve of ZT is at the best doping.*
+
+- **Close packing changes less than expected.** Up to 35 % porosity, the simple formula is within 10 % for the films shown, and a hexagonal array conducts like a
+  square one of the same porosity and pitch. At 50 %, the formula is 5 to 14 % too low.
+- **Pores stop heat more than charge.** With 35 % of pores 34 nm apart, silicon at 800 K keeps about 42 % of its electrical conductivity, mostly because of the lost volume,
+  and 17 % of its lattice conductivity. The best $ZT$ is about twice that of silicon without pores.
+- **Most measured films conduct less than calculated.** For two films measured with light, without contacts, the calculation agrees (120 nm between the holes) or is 27 % too
+  high (70 nm). The other eight conduct 2 to 12 times less, and the difference is largest for the finest ones. A dead layer of 2 nm explains part of it. Films with 16 to 40 nm
+  between the holes would need 5 to 8 nm, more than the oxide that is seen. Films with similar holes also differ by a factor of three between studies. Read results for small
+  distances as upper estimates.
+
+[`examples/holey_silicon.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/holey_silicon.py) calculates the ten films, and the
+[comparison](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#films-with-closely-packed-holes) lists them with their sources.
 
 ### Phonons in doped material
 

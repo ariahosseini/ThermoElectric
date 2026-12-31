@@ -22,6 +22,13 @@ class Mechanism:
         """Pairs (energy shift in eV, rate in 1/s times the mean cosine of the angle), one for each final energy. Usually none."""
         return ()
 
+    def exchange(self, state):
+        """Pairs (phonon energy in eV, rate of absorption in 1/s) for scattering that changes the energy. Usually none.
+
+        Emission follows from detailed balance. :class:`~ThermoElectric.PolycrystalModel` uses this.
+        """
+        return ()
+
     def axes(self, state):
         """In ellipsoidal valleys, (rate, transfers) for the current along and across the axis. None if they are equal."""
         return None

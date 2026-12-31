@@ -1,0 +1,252 @@
+r"""Grains in series with their boundaries.
+
+A boundary that blocks the current is not one more scatterer inside the grain. Electrons cross the grain, meet the barrier, pass
+over or through it, and exchange energy with the lattice before they meet the next one. This is solved in three steps.
+
+1. **The barrier** (:class:`GrainBarrier`). The wave equation gives the probability to pass a flat barrier, or the bent bands
+   around trapped charge, including tunnelling. Only the energy of the motion across the boundary helps to pass. Its mass depends
+   on how the valley is turned to the boundary, so the result is averaged over all orientations.
+2. **The interface.** At each energy, a boundary conducts like an interface between two crystals (Landauer),
+
+   .. math:: K(E) = \frac{D\,\langle|v_n|\rangle}{2}\,
+             \frac{\bar{\mathcal T}}{1-\bar{\mathcal T}}\left(-\frac{\partial f}{\partial E}\right)
+
+3. **The grain** (:class:`PolycrystalModel`). Between two boundaries at a distance L, electrons diffuse and exchange energy with
+   phonons. With G(E) = D v^2 tau / 3 (-df/dE) and the exchange operator M, the departure chi(E, x) from local equilibrium obeys
+
+   .. math:: \frac{d}{dx}\left[G\,\frac{d\chi}{dx}\right] = M\chi,\qquad
+             G\left(F+\frac{d\chi}{dx}\right)=-2K\chi\quad\text{at } x=L/2
+
+   where F(E) is 1 for a field and E - E_F for a temperature gradient. The modes of M give the solution in closed form.
+
+Without energy exchange this is a sum of resistances at each energy, 1/G + 1/(K L). With complete exchange it is one sum of
+resistances for all electrons together, and the grain keeps its own Seebeck coefficient.
+"""
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.polynomial.legendre import leggauss
+
+from .bands import EllipsoidalBand
+from .constants import EPS_0, HBAR_J, M_E, Q
+from .transport import TransportResult, coefficients
+
+STEP = 5                    # every fifth point of the energy grid is enough here: 401 of 2001
+SLICES = 32                 # flat steps that represent a curved barrier
+TINY = 1e-14                # smallest conductance kept, relative to the largest
+
+
+@dataclass(frozen=True)
+class GrainBarrier:
+    """Potential barrier at a grain boundary.
+
+    Parameters
+    ----------
+    height : float
+        Top of the barrier above the band edge in the grain, eV.
+    width : float
+        Full width, m.
+    shape : {"rectangular", "depletion"}
+        A thin layer of another phase or of disordered material, or the parabolic band bending on both sides of trapped charge.
+    coverage : float
+        Share of the boundary that the barrier covers. The rest lets every electron pass. The open patches must be closer to each
+        other than the mean free path, or the current has to squeeze through them, which adds a resistance that is not included.
+    """
+
+    height: float
+    width: float
+    shape: str = "rectangular"
+    coverage: float = 1.0
+
+    def __post_init__(self):
+        if self.height < 0 or self.width <= 0:
+            raise ValueError("height must not be negative and width must be positive")
+        if self.shape not in ("rectangular", "depletion"):
+            raise ValueError("shape must be 'rectangular' or 'depletion'")
+        if not 0 <= self.coverage <= 1:
+            raise ValueError("coverage must be between 0 and 1")
+
+    @classmethod
+    def from_traps(cls, trap_density, doping, dielectric_constant, coverage=1.0):
+        """Barrier of ``trap_density`` electrons per m^2 at the boundary, facing ionized dopants of density ``doping`` (1/m^3).
+
+        Height e N_t^2 / (8 eps N_d) and width N_t / N_d, for grains wider than that and all dopants bare within it.
+        """
+        height = Q * trap_density ** 2 / (8 * EPS_0 * dielectric_constant * doping)
+        return cls(height, trap_density / doping, "depletion", coverage)
+
+    def profile(self):
+        """Heights (eV) of flat slices and their common thickness (m)."""
+        if self.shape == "rectangular":
+            return np.array([self.height]), self.width
+        x = (np.arange(SLICES) + 0.5) / SLICES * 2 - 1
+        return self.height * (1 - np.abs(x)) ** 2, self.width / SLICES
+
+    def transmission(self, band, energy, order=32):
+        """Probability to pass, averaged over the directions of flight and the orientations of the boundary."""
+        if not isinstance(band, EllipsoidalBand):
+            raise ValueError("GrainBarrier needs an EllipsoidalBand; for others pass an object with transmission(band, energy)")
+        e = np.maximum(np.atleast_1d(np.asarray(energy, dtype=float)), 1e-9)
+        heights, thickness = self.profile()
+        node, weight = leggauss(order)
+        share, weight = (node + 1) / 2, weight / 2              # share of the energy in the motion across, even over the flux
+        total = _gamma(band, e)[:, None]
+        along = total * (1 - share)                             # part in the motion along the boundary, which is conserved
+        inverse, flux = _normal_mass(band)
+        passed = np.zeros(e.size)
+        for one, part in zip(inverse, flux / flux.sum()):
+            scale = 2 * M_E * Q / (one * HBAR_J ** 2)           # k^2 per eV for the mass across the boundary
+            outside = np.sqrt(scale * total * share)
+            wave, slope = np.ones(along.shape, dtype=complex), 1j * outside
+            for v in heights[::-1]:                             # from the transmitted wave back to the incoming one
+                inside = np.sqrt(scale * (_gamma(band, e - v)[:, None] - along) + 1e-3j)
+                c, s = np.cos(inside * thickness), np.sin(inside * thickness)
+                wave, slope = wave * c - slope * s / inside, slope * c + wave * inside * s
+            passed += part * (4 / np.abs(wave + slope / (1j * outside)) ** 2 @ weight)
+        out = 1 - self.coverage * (1 - np.clip(passed, 0, 1))
+        return out if np.ndim(energy) else float(out[0])
+
+
+def _gamma(band, energy):
+    """E (1 + alpha E), also below the band edge as far as mid-gap in a two-band valley, where waves decay fastest."""
+    e = np.maximum(energy, -1 / (2 * band.alpha)) if band.alpha > 0 else energy
+    return e * (1 + band.alpha * e)
+
+
+def _normal_mass(band, order=8):
+    """Inverse mass across a boundary for boundaries of all orientations, and the flux that each one receives."""
+    c, w = leggauss(2 * order)
+    c, w = c[order:], w[order:]
+    inverse = c ** 2 / band.longitudinal_mass + (1 - c ** 2) / band.transverse_mass
+    return inverse, w * np.sqrt(inverse)
+
+
+def _normal_speed(band):
+    """Mean speed across a boundary, over half the rms speed; 1 for a spherical valley."""
+    return _normal_mass(band)[1].sum() * np.sqrt(band.conductivity_mass) if isinstance(band, EllipsoidalBand) else 1.0
+
+
+class PolycrystalModel:
+    """Conductivity and Seebeck coefficient of grains in series with their boundaries.
+
+    >>> import ThermoElectric as te
+    >>> barrier = te.GrainBarrier(height=0.66, width=0.7e-9)          # phosphorus-doped polycrystalline silicon
+    >>> model = te.PolycrystalModel(te.bulk_silicon_model(), grain_size=100e-9, boundary=barrier)
+    >>> result = model.solve(temperature=300, density=2.4e26)
+
+    Parameters
+    ----------
+    model : TransportModel
+        The crystal inside the grains. Leave ``GrainBoundaries`` and ``BoundaryPotential`` out, or the boundaries count twice.
+    grain_size : float
+        Mean distance between two boundaries along the current, m.
+    boundary : GrainBarrier or callable
+        The barrier, or a function of the carrier state that returns one. An object with ``transmission(band, energy)`` works too.
+    energy_exchange : bool
+        Let electrons exchange energy with phonons on their way through a grain. The mechanisms of ``model`` that define
+        ``exchange`` do this: intervalley and polar optical phonons. Without it, every electron keeps its energy through the whole
+        crystal, which gives the upper limit for energy filtering.
+    boundary_temperature_drop : float
+        Share of the temperature difference that falls at the boundaries instead of inside the grains: R k / (L + R k), with the
+        thermal boundary resistance R and the thermal conductivity k of the grains. It raises the Seebeck coefficient only; the
+        electronic thermal conductivity is calculated without it.
+
+    Notes
+    -----
+    Directions of flight are taken as random when an electron meets a boundary. The tests compare this with a solution that
+    resolves the angles.
+    """
+
+    def __init__(self, model, grain_size, boundary, energy_exchange=True, boundary_temperature_drop=0.0):
+        if grain_size <= 0:
+            raise ValueError("grain_size must be positive")
+        if not 0 <= boundary_temperature_drop < 1:
+            raise ValueError("boundary_temperature_drop must be at least 0 and below 1")
+        self.model, self.grain_size, self.boundary = model, grain_size, boundary
+        self.energy_exchange, self.boundary_temperature_drop = energy_exchange, boundary_temperature_drop
+
+    def _grain(self, state):
+        """Energies, Simpson weights and the conductance of the grain on the coarser grid."""
+        root = state.root[::STEP]
+        weight = np.ones(root.size)
+        weight[1:-1:2], weight[2:-1:2] = 4, 2
+        weight *= 2 * root * (root[1] - root[0]) / 3
+        inside = weight * self.model.kernel(state)[::STEP]
+        return state.energy[::STEP], weight, np.maximum(inside, TINY * inside.max())
+
+    def _interface(self, state, energy, weight, largest):
+        """Conductance of one boundary at each energy."""
+        found = self.boundary if hasattr(self.boundary, "transmission") else self.boundary(state)
+        passed = np.clip(found.transmission(state.band, energy), 0, 1 - 1e-12)
+        speed = _normal_speed(state.band) * state.velocity[::STEP] / 2
+        out = weight * (state.dos * state.window)[::STEP] * speed / 2 * passed / (1 - passed)
+        return np.maximum(out, TINY * largest / self.grain_size)
+
+    def _exchange(self, state, energy, weight):
+        """Symmetric matrix M: chi M chi is the rate at which phonons even out chi between two energies."""
+        n, out = energy.size, np.zeros((energy.size,) * 2)
+        occupied = weight * (state.dos * state.window)[::STEP]
+        for mechanism in self.model.scattering:
+            for shift, rate in mechanism.exchange(state):
+                here = np.flatnonzero(energy + shift <= energy[-1])
+                there = energy[here] + shift
+                i = np.clip(np.searchsorted(energy, there) - 1, 0, n - 2)
+                part = (there - energy[i]) / (energy[i + 1] - energy[i])
+                change = np.zeros((here.size, n))
+                rows = np.arange(here.size)
+                change[rows, i] = 1 - part
+                change[rows, i + 1] += part
+                change[rows, here] -= 1
+                out += change.T @ ((occupied * rate[::STEP])[here, None] * change)
+        return out
+
+    def _response(self, state):
+        """Matrix of the currents of charge and heat driven by a field and by a temperature gradient, in particles, eV and m."""
+        energy, weight, inside = self._grain(state)
+        size, crossing = self.grain_size, self._interface(state, energy, weight, inside.max())
+        g, one, excess = np.sqrt(inside), np.ones(energy.size), energy - state.fermi_level
+        if self.energy_exchange:
+            decay, modes = np.linalg.eigh(self._exchange(state, energy, weight) / np.outer(g, g))
+            x = np.sqrt(np.clip(decay, 0, None)) * size / 2
+            stiff = np.where(x > 1e-6, x / np.tanh(np.maximum(x, 1e-6)), 1.0) * 2 / size
+            system = (modes * stiff) @ modes.T
+        else:
+            system = np.diag(np.full(energy.size, 2 / size))
+        system = system + np.diag(2 * crossing / inside)
+        drop = self.boundary_temperature_drop
+        # each force acts inside the grain and as a step at the boundary
+        forces = [(one, 0 * one), ((1 - drop) * excess, drop * excess), (excess, 0 * one)]
+        sources = np.array([g * f - size * crossing / g * b for f, b in forces]).T
+        found = np.linalg.solve(system, sources)
+        flow = lambda i, j: (forces[i][0] @ (inside * forces[j][0]) + size * forces[i][1] @ (crossing * forces[j][1])
+                             - 2 / size * sources[:, i] @ found[:, j])
+        return flow(0, 0), flow(0, 1), flow(0, 2), flow(2, 2)
+
+    def energy_relaxation_length(self, temperature, density):
+        """Distance in m over which phonons even out the energy that a boundary has filtered, at one temperature and density.
+
+        Boundaries filter if they are closer than this. The value is infinite if no mechanism exchanges energy.
+        """
+        state = self.model.state(temperature, density)
+        energy, weight, inside = self._grain(state)
+        excess = energy - inside @ energy / inside.sum()
+        lost = excess @ self._exchange(state, energy, weight) @ excess
+        return float(np.sqrt(inside @ excess ** 2 / lost)) if lost > 0 else np.inf
+
+    def solve(self, temperature, density):
+        """Transport coefficients for scalars or arrays, like :meth:`TransportModel.solve`."""
+        t, n = np.broadcast_arrays(np.asarray(temperature, float), np.asarray(density, float))
+        out, sign = np.empty((5, t.size)), -1 if self.model.material.carrier == "n" else 1
+        for i, (ti, ni) in enumerate(zip(t.ravel(), n.ravel())):
+            state = self.model.state(ti, ni)
+            charge, seebeck, even, heat = self._response(state)
+            # polar phonons carry momentum to other energies, which changes the heat current of the crystal; keep that ratio
+            local = coefficients(state.energy, self.model.kernel(state), state.fermi_level, ti, sign, state.integrate)[2]
+            correct = self.model.coefficients(state)[2] / local
+            out[:, i] = (state.fermi_level, Q * charge, sign * seebeck / charge / ti,
+                         Q * (heat - even ** 2 / charge) / ti * correct, state.fermi_level + even / charge)
+        mu, sigma, s, kappa, mean = (row.reshape(t.shape) for row in out)
+        return TransportResult(t.copy(), n.copy(), mu, sigma, s, kappa, mean)
+
+
+__all__ = ["GrainBarrier", "PolycrystalModel"]

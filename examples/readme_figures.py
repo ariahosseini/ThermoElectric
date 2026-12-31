@@ -667,6 +667,36 @@ def lattice():
     save(fig, "lattice")
 
 
+def grain_barriers():
+    """Barriers at grain boundaries: what passes, and what filtering brings with and without exchange of energy with phonons."""
+    silicon, model, where = te.silicon(), te.bulk_silicon_model(), (500, 3e26)
+    fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.1))
+    e = np.linspace(0.002, 0.6, 300)
+    for barrier, label, color in ((te.GrainBarrier(0.15, 8e-9), "0.15 eV, 8 nm wide", BLUE),
+                                  (te.GrainBarrier.from_traps(3e17, 1e26, 11.7), "trapped charge, 0.17 eV", ORANGE),
+                                  (te.GrainBarrier(0.66, 0.7e-9), "0.66 eV, 0.7 nm wide", AQUA)):
+        axes[0].plot(e, barrier.transmission(silicon.band, e), color=color, label=label)
+    axes[0].set(xlabel="Energy (eV)", ylabel="Share of electrons that pass", title="Barriers in silicon", ylim=(0, 1))
+    axes[0].legend(fontsize=9)
+    size, crystal, barrier = np.logspace(np.log10(5e-9), np.log10(2e-6), 25), model.solve(*where), te.GrainBarrier(0.15, 4e-9)
+    for exchange, label, color, style in ((True, "electrons exchange energy with phonons", BLUE, "-"),
+                                          (False, "electrons keep their energy", ORANGE, "--")):
+        r = [te.PolycrystalModel(model, x, barrier, energy_exchange=exchange).solve(*where) for x in size]
+        for ax, key in ((axes[1], "seebeck"), (axes[2], "power_factor")):
+            ratio = np.array([float(getattr(x, key) / getattr(crystal, key)) for x in r])
+            ax.semilogx(size * 1e9, ratio, color=color, ls=style, label=label)
+            print(key, label, np.interp([20, 50, 100, 1000], size * 1e9, ratio).round(2), "at 20, 50, 100, 1000 nm")
+    path = te.PolycrystalModel(model, 1e-7, barrier).energy_relaxation_length(*where)
+    print(f"energy relaxation length {path * 1e9:.1f} nm")
+    for ax, title in ((axes[1], "Seebeck coefficient"), (axes[2], "Power factor")):
+        ax.axhline(1, color="#777777", lw=0.8)
+        ax.set_xticks([5, 20, 100, 500, 2000], ["5", "20", "100", "500", "2000"])
+        ax.set_xticks([], minor=True)
+        ax.set(xlabel="Distance between boundaries (nm)", ylabel="Relative to a crystal", title=title, ylim=(0, None))
+    axes[1].legend(fontsize=9, loc="lower left")
+    save(fig, "grain_barriers")
+
+
 def lorenz():
     fig, ax = plt.subplots(figsize=(6.2, 3.9))
     n = np.logspace(24, 27, 31)
@@ -686,5 +716,5 @@ def lorenz():
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
                  valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, two_bands, lattice, doped_lattice,
-                 polar_phonons, compounds):
+                 polar_phonons, compounds, grain_barriers):
         draw()

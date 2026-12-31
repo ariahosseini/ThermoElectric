@@ -119,6 +119,20 @@ up to 9 % at 600 K against up to 20 %.
 | Scattering by a weak calculated profile: Born approximation with its Fourier transform | 2 % |
 | Scattering by aligned SiC (three cases): integral equation on a cubic grid, a separate program | 0.4 to 1.5 % |
 
+## Polycrystalline silicon
+
+Hall mobility of phosphorus-doped films at 300 K, measured in [Nano Express 2, 010037 (2021)](https://doi.org/10.1088/2632-959X/abed3e). The size of the grains is that of the crystallites from
+X-ray diffraction. The boundaries carry a layer of 0.66 eV and 0.7 nm, which Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981), found for other n-type films. Nothing is fitted.
+To test the boundaries alone, each model gives the loss against a crystal, and the mobility of the crystal is the measured one. All values are in cm²/Vs.
+
+| Electrons, grains | Measured | `PolycrystalModel` | `GrainBoundaries` | `BoundaryPotential`, 45 meV | Crystal |
+|---|---|---|---|---|---|
+| 8.1 × 10¹⁹ cm⁻³, 12 nm, as deposited | 9.2 | 15 | 54 | 64 | 76 |
+| 2.4 × 10²⁰ cm⁻³, 97 nm, annealed | 35.4 | 40 | 52 | 54 | 55 |
+
+X-ray diffraction gives 97 nm along one direction of the annealed film and 639 nm along another; with 639 nm the model gives 52. Films with grains as small as 12 nm also contain disordered silicon, which the
+model leaves out.
+
 ## Silicon with SiC
 
 ![Conductivity and Seebeck coefficient of silicon with 5 % SiC, measured and calculated](images/readme_sic_filtering.png)
@@ -143,6 +157,18 @@ Rows with a step assume that every electron has to cross the barrier. Separate p
 across the paths of the electrons explains the lower conductivity in all cases. How much of the higher Seebeck coefficient it explains depends on
 the model of the silicon around the particles, so read the close agreement in the second row as support for the mechanism, not as proof.
 Microscopy that shows where the particles sit would be a direct test.
+
+These rows also assume that electrons keep their energy after a barrier. `PolycrystalModel` adds the exchange with phonons, which evens out the energy within about 7 nm here.
+The table gives rms differences for heating, with the calculated barrier (offset −0.45 eV, 8 nm wide) at every boundary, from `examples/grain_barriers.py`:
+
+| Distance between barriers | Mean free path 2.5 nm: σ, S | Impurity rate × 3.4: σ, S |
+|---|---|---|
+| 30 nm | 13 %, 4 % | 12 %, 9 % |
+| 88 nm, the size of the crystallites | 16 %, 18 % | 22 %, 5 % |
+| 480 nm, closed layers that use up 5 % of the volume | 31 %, 24 % | 34 %, 11 % |
+
+The barrier still moves both quantities the right way, and it explains the measurements if electrons meet it about every 30 nm. Closed layers of SiC that dense would take
+far more than 5 % of the volume, so barriers of another origin, for example charge trapped at the boundaries, would have to help. The models do not decide this.
 
 ## Gallium arsenide
 
@@ -356,6 +382,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Soft optical phonons | closed form for a round valley, within 0.1 %; 4 × 4 matrices of the two-band model in elongated valleys, within 0.5 % |
 | Piezoelectric phonons | formula and constants of Wolfe et al. (1970), within 0.1 %; direct integration over angles with screening |
 | Phonons scattered by carriers and dopants | closed form for a spherical parabolic valley (Ziman); sum over electron states in the six ellipsoidal valleys; Rayleigh limit for point defects |
+| Barriers at grain boundaries | textbook formula for a flat barrier; classical limit of a wide one; Landauer prefactor 4/3 of [arXiv:0908.2252](https://arxiv.org/abs/0908.2252); ideal filtering without exchange of energy; one resistance per boundary in wide grains; the Boltzmann equation solved for all positions, directions and energies, within 4 % (conductivity) and 2 % (Seebeck) |
 | Lattice conductivity with pores | Fourier's law for large pores (exact strength of a square and a triangle); first correction by far walls, integrated over directions; random walk against the Fuchs–Sondheimer solution for films; the comparisons above |
 | Electrons and holes | charge neutrality; closed form for symmetric nondegenerate bands; one band at low temperature; the comparisons above |
 | Minority carriers at an aligned inclusion | parallel band edges; flat barrier without bending |

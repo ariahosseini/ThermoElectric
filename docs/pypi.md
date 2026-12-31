@@ -36,6 +36,7 @@ model.with_(particles).solve(600, 1e26).seebeck
 - Heat carried by the lattice in doped and porous silicon and silicon-germanium, from first-principles phonons
 - Electrons and holes together, and inclusions that stop only the minority carriers
 - Energy filtering: the filtering valley of low barriers, and the upper bound with its best threshold
+- Barriers at grain boundaries, with tunnelling and with electrons that exchange energy with phonons between them
 - Your own scattering mechanism in a few lines
 
 ![Aligned bands of a SiC particle in silicon, and the height of its barrier](https://raw.githubusercontent.com/ariahosseini/ThermoElectric/master/docs/images/readme_aligned_bands.png)

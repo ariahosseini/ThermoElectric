@@ -1,0 +1,223 @@
+"""Grains in series with their boundaries, against exact limits, an independent solution and measured polycrystalline silicon."""
+import numpy as np
+import pytest
+from scipy.sparse.linalg import LinearOperator, gmres
+
+import ThermoElectric as te
+from ThermoElectric import polycrystal
+from ThermoElectric.constants import HBAR_J, K_B, M_E, Q
+
+SPHERE = te.EllipsoidalBand(0.3, 0.3, 1)
+SILICON = te.bulk_silicon_model()
+LAYER = te.GrainBarrier(0.66, 0.7e-9)                       # Mandurah, Saraswat & Kamins (1981), n-type polycrystalline silicon
+
+
+class Passes:
+    """A boundary with a given probability to pass."""
+
+    def __init__(self, function):
+        self.function = function
+
+    def transmission(self, band, energy):
+        return np.broadcast_to(self.function(energy), energy.shape)
+
+
+# ---------------------------------------------------------------- the barrier
+@pytest.mark.parametrize("height, width", [(0.66, 0.7e-9), (0.15, 3e-9), (0.05, 5e-9)])
+def test_rectangular_barrier_against_the_textbook_formula(height, width):
+    x, w = np.polynomial.legendre.leggauss(400)
+    for energy in (0.03, 0.12, 0.3):
+        e = energy * (x + 1) / 2
+        decay = np.sqrt(2 * 0.3 * M_E * Q * (height - e) + 0j) / HBAR_J
+        exact = np.real(1 / (1 + height ** 2 * np.sinh(decay * width) ** 2 / (4 * e * (height - e)))) @ w / 2
+        assert te.GrainBarrier(height, width).transmission(SPHERE, energy) == pytest.approx(exact, rel=0.01)
+
+
+def test_wide_barrier_is_the_classical_limit():
+    """Only the energy of the motion across counts, so a share 1 - V/E of the flux passes."""
+    e = np.array([0.1, 0.3, 0.6])
+    passed = te.GrainBarrier(0.2, 200e-9, "depletion").transmission(SPHERE, e)
+    np.testing.assert_allclose(passed, np.clip(1 - 0.2 / e, 0, 1), atol=0.02)
+
+
+def test_barrier_of_trapped_charge(monkeypatch):
+    b = te.GrainBarrier.from_traps(3e17, 1e26, 11.7)
+    assert b.height == pytest.approx(te.trap_barrier(3e17, 1e26, 11.7))
+    assert b.width == pytest.approx(3e-9)
+    e, band = np.array([0.05, 0.2]), te.silicon().band
+    coarse = b.transmission(band, e)
+    monkeypatch.setattr(polycrystal, "SLICES", 128)
+    np.testing.assert_allclose(b.transmission(band, e), coarse, rtol=5e-3)
+
+
+def test_coverage_and_errors():
+    band, e = te.silicon().band, np.array([0.1, 0.4])
+    full, half = (te.GrainBarrier(0.3, 2e-9, coverage=c).transmission(band, e) for c in (1, 0.5))
+    np.testing.assert_allclose(half, (1 + full) / 2)
+    np.testing.assert_allclose(te.GrainBarrier(0.0, 2e-9).transmission(band, e), 1, atol=1e-6)
+    for bad in ({"height": -1, "width": 1e-9}, {"height": 0.1, "width": 0}, {"height": 0.1, "width": 1e-9, "shape": "round"},
+                {"height": 0.1, "width": 1e-9, "coverage": 2}):
+        with pytest.raises(ValueError):
+            te.GrainBarrier(**bad)
+    with pytest.raises(ValueError):
+        te.PolycrystalModel(SILICON, 0, LAYER)
+    with pytest.raises(ValueError):
+        te.PolycrystalModel(SILICON, 1e-8, LAYER, boundary_temperature_drop=1)
+
+
+# ---------------------------------------------------------------- limits of the grain
+def test_no_barrier_gives_the_crystal():
+    crystal = SILICON.solve([300, 900], [1e24, 3e26])
+    for exchange in (True, False):
+        r = te.PolycrystalModel(SILICON, 20e-9, te.GrainBarrier(0, 1e-9), exchange).solve([300, 900], [1e24, 3e26])
+        for key in ("conductivity", "seebeck", "thermal_conductivity", "mean_energy"):
+            np.testing.assert_allclose(getattr(r, key), getattr(crystal, key), rtol=2e-3)
+
+
+def test_landauer_prefactor():
+    """Without energy exchange 1/path = 1/bulk path + (4/3) (1 - T)/(T L), the Landauer result of arXiv:0908.2252."""
+    path, size, passed = 10e-9, 40e-9, 0.3
+    material = te.Material("test", SPHERE, 12.0)
+    model = te.TransportModel(material, te.GrainBoundaries(path))
+    r = te.PolycrystalModel(model, size, Passes(lambda e: passed)).solve(300, 1e25)
+    expected = 1 / (1 + 4 / 3 * path * (1 - passed) / (passed * size))
+    assert r.conductivity / model.solve(300, 1e25).conductivity == pytest.approx(expected, rel=1e-4)
+
+
+def test_threshold_without_exchange_is_ideal_filtering():
+    threshold = 0.15
+    r = te.PolycrystalModel(SILICON, 1e-6, Passes(lambda e: (e > threshold) * 1.0), energy_exchange=False).solve(500, 3e26)
+    ideal = te.ideal_filtering(SILICON, 500, 3e26, [threshold])
+    assert r.conductivity == pytest.approx(ideal["conductivity"][0], rel=0.01)
+    assert r.seebeck == pytest.approx(ideal["seebeck"][0], rel=0.01)
+
+
+def test_wide_grains_keep_their_seebeck_coefficient():
+    """Far beyond the relaxation length, resistances add for all electrons together, and filtering is lost."""
+    barrier = te.GrainBarrier(0.2, 4e-9)
+    model = te.PolycrystalModel(SILICON, 3e-6, barrier)
+    assert 5e-9 < model.energy_relaxation_length(500, 3e26) < 30e-9
+    bulk, r = SILICON.solve(500, 3e26), model.solve(500, 3e26)
+    frozen = te.PolycrystalModel(SILICON, 3e-6, barrier, energy_exchange=False).solve(500, 3e26)
+    assert r.seebeck == pytest.approx(bulk.seebeck, rel=0.02)
+    assert abs(frozen.seebeck) > 1.1 * abs(bulk.seebeck)
+    # the resistance of one boundary no longer depends on the size of the grain
+    wider = te.PolycrystalModel(SILICON, 6e-6, barrier).solve(500, 3e26)
+    extra = [L * (1 / x.conductivity - 1 / bulk.conductivity) for L, x in ((3e-6, r), (6e-6, wider))]
+    assert extra[0] == pytest.approx(extra[1], rel=0.02)
+
+
+def test_temperature_drop_at_the_boundary():
+    """Where few electrons pass, the Seebeck coefficients of grain and interface count by their temperature drops."""
+    barrier, share = Passes(lambda e: 1e-3 / (1 + np.exp(-(e - 0.2) / 0.03))), 0.3
+    plain, moved = (te.PolycrystalModel(SILICON, 3e-6, barrier, boundary_temperature_drop=x).solve(500, 3e26) for x in (0, share))
+    state = SILICON.state(500, 3e26)
+    e = state.energy[::5]
+    passed = np.interp(state.energy, e, barrier.transmission(state.band, e))
+    interface = state.dos * state.velocity * state.window * passed / (1 - passed)
+    mean = state.integrate(interface * state.energy) / state.integrate(interface)
+    own = -(mean - state.fermi_level) / 500
+    assert moved.conductivity == pytest.approx(plain.conductivity)
+    assert moved.seebeck == pytest.approx((1 - share) * SILICON.solve(500, 3e26).seebeck + share * own, rel=0.02)
+
+
+def test_phonons_that_exchange_energy():
+    """The rate of absorption, weighted with the electrons that start, must equal that of emission from the upper energy."""
+    polar = te.TransportModel(te.gallium_arsenide(), te.PolarOpticalPhonons())
+    for model, mechanism in ((SILICON, te.IntervalleyPhonons()), (polar, te.PolarOpticalPhonons())):
+        s = model.state(300, 1e24)
+        absorbed = sum(s.integrate(s.dos * s.window * r) for _, r in mechanism.exchange(s))
+        both = s.integrate(s.dos * s.window * mechanism.rate(s))
+        assert both == pytest.approx(2 * absorbed, rel=0.01)
+    assert te.PolycrystalModel(te.TransportModel(te.silicon(), te.AcousticPhonons()), 1e-8, LAYER).energy_relaxation_length(
+        300, 1e25) == np.inf
+
+
+# ---------------------------------------------------------------- an independent solution
+def angles_and_energies(model, size, passed, temperature, density, phonon, cells=80, order=12, per_phonon=6):
+    """Conductivity and Seebeck coefficient from the Boltzmann equation on a grid of positions, directions and energies.
+
+    Nothing is averaged over directions. ``passed`` depends on the energy only.
+    """
+    state = model.state(temperature, density)
+    energy = (np.arange(int(1.1 / phonon * per_phonon)) + 0.5) * phonon / per_phonon
+    at = lambda y: np.interp(energy, state.energy, y)
+    weight, speed = at(state.dos * state.window), at(state.velocity)
+    exchange = np.zeros((energy.size,) * 2)
+    (_, rate), = next(m for m in model.scattering if m.exchange(state)).exchange(state)
+    low = np.arange(energy.size - per_phonon)
+    exchange[low, low + per_phonon] = at(rate)[low]
+    exchange[low + per_phonon, low] = at(rate)[low] * weight[low] / np.maximum(weight[low + per_phonon], 1e-300)
+    elastic = at(sum(m.rate(state) for m in model.scattering if not m.exchange(state)))
+    total = elastic + exchange.sum(axis=1)
+    x, w = np.polynomial.legendre.leggauss(order)
+    x, w = x[order // 2:], w[order // 2:] / 2
+    width = np.diff(size * (1 + np.sin(np.pi * (np.linspace(0, 1, cells + 1) - 0.5))) / 2)
+    fade = np.exp(-(total / speed)[:, None, None] * width / x[:, None])
+    mean = (1 - fade) / ((total / speed)[:, None, None] * width / x[:, None])
+    go, back = passed(energy)[:, None], 1 - passed(energy)[:, None]
+
+    def fly(phi, force):
+        source = ((elastic[:, None] * phi + exchange @ phi) / total[:, None])[:, None, :]
+        push = (force * speed / total)[:, None, None] * x[:, None]
+        sources = source - push, (source + push)[..., ::-1]                      # to the right, and to the left in flight order
+        fades, means = (fade, fade[..., ::-1]), (mean, mean[..., ::-1])
+
+        def run(start, side):
+            inside = np.empty(fade.shape)
+            for i in range(cells):
+                s = sources[side][..., i]
+                inside[..., i] = s + (start - s) * means[side][..., i]
+                start = s + (start - s) * fades[side][..., i]
+            return start, inside
+
+        ends, survive = [run(np.zeros(fade.shape[:2]), side)[0] for side in (0, 1)], fade.prod(axis=2)
+        # what leaves one grain enters the next one or is reflected
+        a, b = 1 - go * survive, -back * survive
+        r = [go * ends[0] + back * ends[1], go * ends[1] + back * ends[0]]
+        starts = (a * r[0] - b * r[1]) / (a ** 2 - b ** 2), (a * r[1] - b * r[0]) / (a ** 2 - b ** 2)
+        right, left = run(starts[0], 0)[1], run(starts[1], 1)[1][..., ::-1]
+        return np.einsum("m,nmi->ni", w, right + left), np.einsum("m,nmi,i->n", w * x, right - left, width) / size
+
+    shape, zero = (energy.size, cells), np.zeros(energy.size)
+
+    def matrix(v):
+        v = v.reshape(shape)
+        return (v - fly(v, zero)[0] + (weight[:, None] * v * width).sum() / (weight.sum() * size)).ravel()
+
+    force = np.ones(energy.size)
+    n = energy.size * cells
+    start = fly(np.zeros(shape), force)[0].ravel()
+    found, failed = gmres(LinearOperator((n, n), matrix, dtype=float), start, rtol=1e-6, restart=200)
+    assert not failed
+    current = -weight * speed * fly(found.reshape(shape), force)[1] * phonon / per_phonon
+    return Q * current.sum(), -(current @ energy / current.sum() - state.fermi_level) / temperature
+
+
+@pytest.mark.parametrize("size", [5e-9, 20e-9, 80e-9])
+def test_against_a_solution_with_angles(size):
+    phonon = 0.06
+    material = te.Material("test", SPHERE, 12.0, mass_density=2329.0, sound_velocity=9000.0, acoustic_deformation_potential=9.0,
+                           intervalley_phonons=(te.IntervalleyPhonon(1.2e11, phonon / K_B, 1),))
+    model = te.TransportModel(material, [te.AcousticPhonons(), te.IntervalleyPhonons()])
+    passed = lambda e: 0.9 / (1 + np.exp(-(e - 0.15) / 0.02)) + 1e-4
+    r = te.PolycrystalModel(model, size, Passes(passed)).solve(500, 3e25)
+    sigma, seebeck = angles_and_energies(model, size, passed, 500, 3e25, phonon)
+    assert r.conductivity == pytest.approx(sigma, rel=0.04)
+    assert r.seebeck == pytest.approx(seebeck, rel=0.02)
+
+
+# ---------------------------------------------------------------- measurements
+def test_measured_polycrystalline_silicon():
+    """Hall mobility of phosphorus-doped films, Nano Express 2, 010037 (2021): 9.2 cm2/Vs as deposited, 35.4 annealed.
+
+    The crystals measure 12 nm and 97 nm. The barrier was fitted to other films in 1981. To test the boundaries alone, the model
+    gives the loss against a crystal, and the mobility of the crystal is measured.
+    """
+    for density, size, measured, low, high in ((8.1e25, 12e-9, 9.2, 1.4, 1.9), (2.4e26, 97e-9, 35.4, 1.0, 1.25)):
+        crystal = SILICON.solve(300, density).conductivity
+        kept = te.PolycrystalModel(SILICON, size, LAYER).solve(300, density).conductivity / crystal
+        assert low < kept * te.datasets.silicon_mobility_fit(density) * 1e4 / measured < high
+        # the size of the grains alone, or a weak potential, leave far too much
+        simple = SILICON.with_(te.GrainBoundaries(size)).solve(300, density).conductivity / crystal
+        assert simple > 1.2 * kept

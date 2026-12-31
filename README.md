@@ -185,7 +185,8 @@ checklist to go through before you publish.
 | Inclusions on first-principles bands | `FullBand`, `SurfaceInclusions`, `transport_tensors` | any energy surface, from BoltzTraP2 or a table; weak barriers, or pores with rough walls; solved state by state |
 | Electrons and holes | `TwoBandModel`, `two_band_silicon` | charge neutrality at a given doping, bipolar heat, a separate barrier for each carrier |
 | Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
-| Grain boundaries | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
+| Grain boundaries as weak scatterers | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
+| Barriers at grain boundaries | `PolycrystalModel`, `GrainBarrier` | grains and barriers in series: tunnelling, trapped charge, partly covered boundaries, and electrons that exchange energy with phonons in between |
 | Lattice thermal conductivity | `PorousLattice`, `silicon_phonons`, `silicon_germanium_phonons` | first-principles phonons, scattered by dopants, free carriers and grains; closed formula or random walk around pores and through films |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
 | Energy filtering | `ideal_filtering`, `best_threshold`, `PhenomenologicalFilter` | upper bound, or a constant extra rate |
@@ -686,6 +687,11 @@ Separate particles hardly change the current, because phonons, dopants and grain
 the barrier, the conductivity falls and the Seebeck coefficient rises by about as much as in the experiment. The low barrier from the
 aligned bands therefore explains both changes at once, provided that it lies across the paths of the electrons.
 
+It must also do so often. `ideal_filtering` lets electrons keep their energy after a barrier, but phonons even it out within about 7 nm in this
+silicon. With this [exchange of energy](#barriers-at-grain-boundaries), the calculated barrier matches both measurements (13 % and 4 %) if electrons
+meet it about every 30 nm. If only the boundaries of the 88 nm crystallites carry it, the two models of the silicon give an rms difference of 16 % and
+22 % for the conductivity, and of 18 % and 5 % for the Seebeck coefficient.
+
 This is an explanation of the trend, not a fit. The numbers shift with the offset at the contact and with the model of the silicon around the
 particles; [Validation](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#silicon-with-sic) shows by how much.
 
@@ -870,7 +876,62 @@ $$
 M = 4\pi U_g\thinspace \frac{z_0}{1+(q_zz_0)^2}\enspace r_0^2\enspace \frac{J_1(q_rr_0)}{q_rr_0}
 $$
 
-`trap_barrier` estimates the height of the barrier from the density of trapped charge.
+Both treat a boundary as one more weak scatterer inside the crystal. That fits boundaries that let most electrons pass.
+
+### Barriers at grain boundaries
+
+A boundary with a barrier is not a weak scatterer: every electron has to cross it, and grain and boundary conduct in series.
+[Kuo et al. (2018)](https://doi.org/10.1039/c7ee03326e) showed for Mg₃Sb₂ that adding rates (Matthiessen's rule) cannot describe this.
+`PolycrystalModel` solves it in three steps.
+
+**What passes.** The wave equation gives the probability $\mathcal T$ to pass, over the barrier or through it. Only the energy of the motion across the boundary counts, with
+the mass that the valley has in that direction. $\bar{\mathcal T}(E)$ is the average over all directions of flight and all orientations of the boundary.
+`GrainBarrier` takes a height and a width, or the density $N_t$ of charge trapped at the boundary, which bends the bands up by $e^2N_t^2/8\varepsilon N_D$
+over a width of $N_t/N_D$. With `coverage`, the barrier covers only a part of the boundary.
+
+**What a boundary conducts.** This is the Landauer formula for an interface at each energy:
+
+$$
+K(E) = \frac{D\thinspace\langle|v_n|\rangle}{2}\enspace\frac{\bar{\mathcal T}}{1-\bar{\mathcal T}}\left(-\frac{\partial f}{\partial E}\right)
+$$
+
+**What happens in the grain.** Between two boundaries at a distance $L$, electrons diffuse with $G(E)=\tfrac13Dv^2\tau\thinspace(-\partial f/\partial E)$. They also absorb and emit
+phonons, which pulls their distribution back to equilibrium. With $\chi$ for the departure from equilibrium and $M$ for the exchange of energy,
+
+$$
+\frac{d}{dx}\left[G\frac{d\chi}{dx}\right] = M\chi, \qquad G\left(F+\frac{d\chi}{dx}\right) = -2K\chi \enspace\text{ at } x=L/2
+$$
+
+where $F$ is 1 for an electric field and $E-E_f$ for a temperature gradient. $M$ follows from the same intervalley and polar optical phonons that limit the
+mobility, so no relaxation length has to be guessed. Two limits are simple. Electrons that keep their energy add resistances at each energy, $1/G+1/KL$, and filtering works
+fully. Electrons that exchange it at once add one resistance for all, and the grain keeps its own Seebeck coefficient.
+
+![Share of electrons that pass three barriers, and Seebeck coefficient and power factor against the distance between boundaries](docs/images/readme_grain_barriers.png)
+
+*Middle and right: silicon with 3 × 10²⁰ carriers per cm³ at 500 K and a barrier of 0.15 eV, 4 nm wide, at every boundary.*
+
+**Filtering needs small grains.** In this example, phonons even out the energy within 11 nm. Grains of 100 nm then raise the Seebeck coefficient by 22 % instead of 60 %, and
+the power factor falls by 6 % instead of rising by 37 %. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
+little gain, for another reason: at heavy doping, charge trapped at the boundaries forms only small barriers.
+
+```python
+crystal = te.bulk_silicon_model()
+layer = te.GrainBarrier(height=0.66, width=0.7e-9)                              # n-type polycrystalline silicon (Mandurah et al., 1981)
+polycrystal = te.PolycrystalModel(crystal, grain_size=100e-9, boundary=layer)
+polycrystal.solve(temperature=300, density=2.4e26).mobility
+polycrystal.energy_relaxation_length(300, 2.4e26)                               # m; boundaries filter if they are closer
+
+charged = te.GrainBarrier.from_traps(trap_density=3e17, doping=1e26, dielectric_constant=11.7, coverage=0.8)
+te.PolycrystalModel(crystal, 20e-9, charged).solve(300, 1e26).seebeck
+```
+
+- **No fit for silicon films.** With the barrier that Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981), found for other films, the model gives a mobility of 40 cm²/Vs for
+  97 nm grains (measured: 35) and 15 for 12 nm grains (measured: 9). The size of the grains alone gives 52 and 54.
+- **Temperature drops at boundaries.** Boundaries also resist heat, so part of the temperature difference falls right at the barrier and raises the Seebeck coefficient. Give this
+  share as `boundary_temperature_drop`.
+- **Uncovered patches short-circuit the barrier.** `coverage` shows how much. For a barrier of 0.2 eV and 20 nm grains, 10 % open area triples the conductivity and takes away most of
+  the gain in the Seebeck coefficient.
+- `trap_barrier` gives only the height of a barrier of trapped charge.
 
 ### All lifetimes together
 
@@ -904,7 +965,8 @@ $$
 \tau_\text{ideal}(E) = 0 \enspace \text{ for } E<U_0, \qquad \tau_\text{ideal}(E) = \tau(E) \enspace \text{ for } E\ge U_0
 $$
 
-No real structure does this perfectly, so the result is an upper bound for a given doping and temperature. The best threshold
+No real structure does this perfectly, so the result is an upper bound for a given doping and temperature. Electrons also exchange energy with phonons
+after a barrier, which [lowers the gain](#barriers-at-grain-boundaries) unless the next barrier is close. The best threshold
 lies halfway between the Fermi level and the mean energy of the current that passes, $U_0=(E_f+\Delta_1)/2$ (arXiv:2110.13375).
 
 ![Power factor with ideal filtering against doping and threshold](docs/images/readme_filtering.png)
@@ -1045,6 +1107,7 @@ electrons.solve(1000, 1e26).zt(doped.total)
 | Test | Result |
 |---|---|
 | Silicon mobility at 300 K, nothing fitted | within 5 % up to 10¹⁶ cm⁻³; too high above, by up to 1.8 times near 10¹⁸ and 2.4 times at 10²¹ |
+| Mobility of P-doped polycrystalline silicon at 300 K with a published barrier, nothing fitted | 40 cm²/Vs for 97 nm grains (measured: 35); 15 for 12 nm (measured: 9) |
 | P-doped nanocrystalline silicon, 320–1200 K, nothing fitted | Seebeck coefficient within 11 %; conductivity 2.2 to 2.6 times too high, as the model describes a crystal without grain boundaries or other defects |
 | The same with one parameter fitted to the conductivity | rms error 11 % for the conductivity (fitted) and 15 % for the Seebeck coefficient (predicted) |
 | Si₀.₇Ge₀.₃ at three doping levels, one alloy potential fitted | rms error 10 % for 15 conductivities; Seebeck coefficients predicted within 8 % |

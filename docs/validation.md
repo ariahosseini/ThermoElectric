@@ -153,24 +153,38 @@ Stillman & Lindley, J. Appl. Phys. 41, 3088 (1970), calculated for their purest 
 ## Lead telluride
 
 n-type PbTe with polar and acoustic phonons and ionized impurities. All parameters come from the first-principles study of
-[Cao et al. (2018)](https://arxiv.org/abs/1809.03799); nothing is fitted. Measured mobilities are Hall mobilities, which that study puts at 0.9 times the drift mobility given here.
+[Cao et al. (2018)](https://arxiv.org/abs/1809.03799); nothing is fitted.
 
-| Electrons, temperature | ThermoElectric (cm²/Vs) | The same without screening | Published |
+| Electrons, temperature | ThermoElectric, nothing fitted (cm²/Vs) | Acoustic potential of 22 eV | Published |
 |---|---|---|---|
-| light doping, 200 K | 3150 | 3150 | measured: 5000 |
-| light doping, 300 K | 1820 | 1820 | measured: 1900 |
-| light doping, 400 K | 1210 | 1210 | measured: 950 |
-| 10¹⁹ cm⁻³, 300 K | 2800 | 1850 | measured: 1335 to 1550; calculated by Cao et al.: 1569 (Hall) |
+| light doping, 200 K | 3150 | | measured: 5000 |
+| light doping, 300 K | 1820 | 1270 | measured: 1900 |
+| light doping, 400 K | 1210 | | measured: 950 |
+| 10¹⁹ cm⁻³, 100 K | 14400 | 7840 | measured: 8700 |
+| 10¹⁹ cm⁻³, 200 K | 5280 | 2940 | measured: 3200 |
+| 10¹⁹ cm⁻³, 300 K | 2800 | 1510 | measured: 1480 to 1720; calculated by Cao et al.: 1740 |
+| 10²⁰ cm⁻³, 300 K | 2060 | 740 | measured: about 610 |
 
 The measured values for light doping are the fit $1900\thinspace(T/300)^{-2.4}$ in the [thesis of M. Wagner](https://www.iue.tuwien.ac.at/phd/mwagner/node66.html), TU Wien, which cites Allgaier
-for 1900. Our mobility falls more slowly, as $T^{-1.4}$, so the agreement at 300 K does not hold at other temperatures.
+for 1900. Our mobility falls more slowly, as $T^{-1.4}$, so the agreement at 300 K does not hold at other temperatures. The values for heavy doping are Hall mobilities collected in the study
+of Cao et al., here divided by its Hall factor of 0.9. Those at 100 and 200 K and at 10²⁰ cm⁻³ are read from its figures.
 
-At 10¹⁹ cm⁻³ the model gives about twice the measured mobility. We tested these causes:
+**Why heavily doped PbTe conducts too well in the model.** At 10¹⁹ cm⁻³ and 300 K the mobility is 1.8 times the measured one. We tested these causes:
 
-- *Screening* is the main one. The usual formula with phonons of a fixed frequency gives about 3500. With the softer phonons that go with screening, it is 2800, and without any
-  screening 1850. Cao et al. find a weak effect of screening. Why ours is stronger is open.
-- *Elongated valleys* change the mobility by less than 5 %.
-- *Coupling of short range* to the optical phonons is very small according to Cao et al., and is left out here.
+- *Screening is right.* `examples/polar_screening.py` lets the electrons follow the moving lattice at every frequency, including plasma oscillations. `PolarOpticalPhonons` agrees with it
+  within 4 % from 10¹⁸ to 10²⁰ cm⁻³. Leaving out the softening of the phonons would give 3500 instead of 2800, and leaving out screening 1850.
+- *The study of Cao et al.* uses the usual screening formula with phonons of a fixed frequency. It averages the momentum transfer over the directions of the elongated valley before using it
+  in the formula. With this step, that formula raises our mobility at 10¹⁹ cm⁻³ by a factor of 1.5, as in the study; with the true momentum transfers it is 1.8. The rest of the difference
+  between that study and this model is not explained.
+- *Elongated valleys*, which the model includes, change the mobility by less than 5 %.
+- *Collisions between electrons* lower the mobility by at most 10 %, even if all the momentum that they exchange were lost.
+- *The dopant atoms* would limit the mobility at all temperatures alike. The missing scattering is about seven times stronger at 300 K than at 100 K.
+- *Coupling of short range to the optical phonons, the direction dependence of the acoustic coupling, and the overlap of the wave functions* were calculated with the potentials of the study.
+  They partly cancel, and together change the mobility by about 5 % at 10¹⁹ cm⁻³ and less than 10 % at 10²⁰ cm⁻³. They are left out.
+
+What is missing grows with temperature and with the density of states, as the scattering by acoustic phonons does. An acoustic potential of 22 eV, with the overlap of the wave functions,
+gives the measured mobility at 10¹⁹ cm⁻³ within 15 % from 100 to 300 K, and 20 % too much at 10²⁰ cm⁻³. Potentials fitted by others are 12 to 22 eV. First-principles calculations
+give 6.6 eV, so the fitted value probably stands for another process with phonons. It makes the mobility of lightly doped PbTe too low.
 
 ## Heat carried by the lattice
 

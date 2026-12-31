@@ -552,15 +552,17 @@ def compounds():
     a.set_xticks([], minor=True)
     a.legend(fontsize=9)
 
-    n = np.geomspace(1e22, 6e25, 16)
-    for screening, color, ls, label in ((True, BLUE, "-", "phonons screened by the electrons"),
-                                        (False, ORANGE, "--", "no screening")):
-        model = te.TransportModel(te.lead_telluride(300), [te.PolarOpticalPhonons(screening), acoustic, te.IonizedImpurities()])
-        r = model.solve(300, n)
-        b.semilogx(n / 1e6, r.mobility * 1e4, color=color, ls=ls, label=label)
-        print("PbTe, screening", screening, (model.solve(300, np.array([1e22, 1e24, 1e25])).mobility * 1e4).round())
+    n = np.geomspace(1e22, 1e26, 17)
+    pbte = te.lead_telluride(300)
+    for material, color, ls, label in ((pbte, BLUE, "-", "nothing fitted"),
+                                       (pbte.with_(acoustic_deformation_potential=22, valence_deformation_potential=22),
+                                        ORANGE, "--", "acoustic potential fitted, 22 eV")):
+        model = te.TransportModel(material, [polar, acoustic, te.IonizedImpurities()])
+        b.semilogx(n / 1e6, model.solve(300, n).mobility * 1e4, color=color, ls=ls, label=label)
+        print("PbTe", label, (model.solve(300, np.array([1e22, 1e24, 1e25, 1e26])).mobility * 1e4).round())
     b.plot([1e16], [1900], "o", color=INK, ms=6, label="measured")
-    b.errorbar([1e19], [1442], [108], color=INK, capsize=4, lw=2)
+    b.errorbar([1e19], [1600], [120], color=INK, capsize=4, lw=2)                          # Hall 1335 to 1550, over 0.9
+    b.plot([1e20], [610], "o", color=INK, ms=6)                                            # Hall about 550
     b.set(xlabel=CM3, ylabel="Mobility (cm$^2$ V$^{-1}$ s$^{-1}$)", title="n-type PbTe at 300 K", ylim=(0, 3500))
     b.legend(fontsize=9, loc="lower left")
     save(fig, "compounds")

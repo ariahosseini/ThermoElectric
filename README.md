@@ -1021,6 +1021,20 @@ acoustic phonons.*
 - **Boron acts through its atoms.** It is much lighter and smaller than silicon. At 10²⁰ cm⁻³ it takes about half of the conductivity.
 - **Doping and nanostructures compete.** Both stop phonons with a long mean free path. Pores of 4 nm radius, 5 % of the volume, leave 36 % of the lattice conductivity of undoped silicon at
   800 K, but 49 % of that of silicon with 1.3 × 10²⁰ cm⁻³ phosphorus.
+- **In silicon-germanium, the grains decide.** Electrons and grains stop the same slow phonons, and dopant atoms hardly matter next to the germanium. For the n-type alloy of space
+  generators, the model is 3 to 14 % too high with grains of 1 µm and 26 to 42 % with 5 µm, so enter the measured size.
+
+Above 700 K, add `measured=True`. First-principles silicon conducts 20 % too much at 1000 K, and the alloy inherits part of this error. The option lets phonons meet each other as
+often as in measured silicon, and brings undoped silicon-germanium at 1000 K within 2 % of measurements:
+
+```python
+electrons = te.TransportModel(te.silicon_germanium(0.2), [te.AcousticPhonons(), te.IntervalleyPhonons(), te.IonizedImpurities(), te.AlloyDisorder()])
+phonons = te.silicon_germanium_phonons(1000, germanium=0.2, measured=True)
+doped = phonons.with_dopants(electrons.state(1000, 1e26), "P", density=2.6e26).with_grains(1e-6)     # not all phosphorus gives an electron
+electrons.solve(1000, 1e26).zt(doped.total)
+```
+
+[`examples/hot_doped_alloy.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/hot_doped_alloy.py) compares with the measured sample and tests each cause.
 
 <!-- theory-end -->
 
@@ -1038,6 +1052,7 @@ acoustic phonons.*
 | n-type PbTe at 300 K, nothing fitted | 1820 cm²/Vs when lightly doped, against 1900 measured; 2800 at 10¹⁹ cm⁻³, 1.8 times the measured value |
 | Lattice conductivity of pure silicon, 400–1200 K, nothing fitted | within 3 % up to 600 K, 11 % too high at 800 K and 20 % at 1200 K |
 | Lattice conductivity of undoped Si₀.₈Ge₀.₂ and Si₀.₇Ge₀.₃, 300–1000 K, nothing fitted | 12 to 17 % above a fit to measurements for a large crystal, 2 to 12 % for one of 1 mm; another set is about half |
+| Lattice conductivity of doped, sintered Si₀.₈Ge₀.₂, 315–1000 K, nothing fitted | 26 to 42 % above a measured sample for grains of 5 µm, 3 to 14 % for 1 µm; the size is not known |
 | Lattice conductivity of doped silicon at 300 K, nothing fitted | 10²⁰ cm⁻³ phosphorus takes 41 %, against 40 % from first principles; within 8 % of two measurements, but 30 to 65 % above a third one at 373 to 673 K |
 | Limiting cases with a known answer | agree; checked by the test suite |
 

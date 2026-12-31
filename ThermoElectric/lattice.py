@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 
 import numpy as np
+from scipy.optimize import brentq
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import LinearOperator, cg
 
@@ -300,26 +301,63 @@ def _tabulated(name, temperature):
                           wave_number=wave * 1e9, speed=speed, states=states * 1e-12, branch=branch.astype(int))
 
 
-def silicon_phonons(temperature):
+#: Measured thermal conductivity of pure silicon, W/(m K) (handbook values after Ho, Powell & Liley).
+SILICON = ((300, 400, 600, 800, 1000, 1200, 1500), (148, 98.9, 61.9, 42.2, 31.2, 25.7, 22.7))
+
+
+def _mass_variance(amounts):
+    """Variance of the mass for pairs of a share and a mass."""
+    mean = sum(share * mass for share, mass in amounts)
+    return sum(share * (1 - mass / mean) ** 2 for share, mass in amounts)
+
+
+def _collide(spectrum, variance, factor):
+    """Phonons that meet each other more often by this factor. The scattering by masses of this variance stays as it is."""
+    speed, = spectrum._need("speed")
+    collisions = np.maximum(speed / spectrum.mean_free_path - spectrum.point_defect_rate(variance), 0)
+    return spectrum.with_scattering((factor - 1) * collisions)
+
+
+def _as_measured(spectrum, variance):
+    """Phonons that meet each other as often as in silicon with the measured conductivity."""
+    silicon, t = silicon_phonons(spectrum.temperature), spectrum.temperature
+    isotopes = _mass_variance(((0.92223, 27.977), (0.04685, 28.976), (0.03092, 29.974)))
+    target = np.exp(np.interp(np.log(t), *np.log(SILICON)))
+    factor = brentq(lambda x: _collide(silicon, isotopes, x).total - target, 0.5, 2)
+    return _collide(spectrum, isotopes if variance is None else variance, factor)
+
+
+def silicon_phonons(temperature, measured=False):
     """Phonons of pure, single-crystalline silicon with natural isotopes, 300 to 1300 K, as a :class:`PhononSpectrum`.
 
     Calculated from first principles with phono3py, nothing fitted: see ``examples/phonon_spectra.py``. The conductivity is about
     5 % below the measured one at 300 K and 11 % above it at 800 K. For doped silicon, add ``with_dopants``.
+
+    With ``measured=True``, phonons meet each other more or less often by one factor for all of them, 0.93 at 300 K and 1.2 at
+    1000 K, so that the conductivity is the measured one.
     """
-    return _tabulated("silicon.csv", temperature)
+    spectrum = _tabulated("silicon.csv", temperature)
+    return _as_measured(spectrum, None) if measured else spectrum
 
 
-def silicon_germanium_phonons(temperature, germanium=0.3):
+def silicon_germanium_phonons(temperature, germanium=0.3, measured=False):
     """Phonons of an undoped Si-Ge crystal with 20 or 30 % germanium, 300 to 1300 K, as a :class:`PhononSpectrum`.
 
     As :func:`silicon_phonons`, with the forces between those of silicon and germanium and the mass difference as a scatterer.
     Slow phonons meet each other more often than in a crystal of equal masses, because light and heavy atoms sit in random
     places: see ``examples/alloy_phonons.py``. Long mean free paths, some above a millimetre, carry most of the heat, so grains
     count even if they are large: use ``with_grains`` for a sintered sample, and also for the size of a small crystal.
+
+    First-principles silicon conducts 20 % too much heat at 1000 K, and the alloy inherits part of this. With ``measured=True``,
+    phonons meet each other as often as in silicon with the measured conductivity. Nothing is fitted to the alloy. We recommend
+    it above 700 K, see ``examples/hot_doped_alloy.py``.
     """
     if germanium not in (0.2, 0.3):
         raise ValueError("germanium must be 0.2 or 0.3")
-    return _tabulated(f"silicon_germanium_{100 * germanium:.0f}.csv", temperature)
+    spectrum = _tabulated(f"silicon_germanium_{100 * germanium:.0f}.csv", temperature)
+    if not measured:
+        return spectrum
+    return _as_measured(spectrum, _mass_variance(((1 - germanium, ATOMS["Si"][0]), (germanium, ATOMS["Ge"][0]))))
 
 
 # ------------------------------------------------------------------ shapes

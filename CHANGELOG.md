@@ -7,6 +7,8 @@
 - `PolycrystalModel` and `GrainBarrier`: grains in series with barriers at their boundaries, including tunnelling, trapped charge, partly covered boundaries,
   electrons that collide inside the barrier, and electrons that exchange energy with phonons between two barriers. `examples/grain_barriers.py` compares them with measurements. A mechanism of your own can
   define `exchange` to take part.
+- `PolycrystalModel.equation` and `GrainEquation`: the matrices behind the result, the two limits that bound the conductivity, and the current at each energy and
+  position in a grain. A new page, [barriers at grain boundaries in detail](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/grain_boundaries.md), derives the equation and maps its results.
 - `PhononSpectrum.with_dopants`: phonons scattered by dopant atoms and by free carriers, for the lattice thermal conductivity and $ZT$ of doped
   silicon and silicon-germanium. Also `with_carriers`, `with_point_defects`, `with_scattering` for a rate of your own, and `dopant_variance`.
 - `PolarOpticalPhonons`: Fröhlich scattering with screening and nonparabolic bands. These phonons have no relaxation time, so

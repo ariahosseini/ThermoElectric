@@ -23,6 +23,7 @@ material and a table of measurements to fits, best doping and nanostructure desi
 :maxdepth: 2
 
 theory
+grain_boundaries
 validation
 limits
 api

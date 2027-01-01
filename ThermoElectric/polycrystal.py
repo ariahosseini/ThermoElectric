@@ -18,9 +18,10 @@ over or through it, and exchange energy with the lattice before they meet the ne
    phonons. With G(E) = D v^2 tau / 3 (-df/dE) and the exchange operator M, the departure chi(E, x) from local equilibrium obeys
 
    .. math:: \frac{d}{dx}\left[G\,\frac{d\chi}{dx}\right] = M\chi,\qquad
-             G\left(F+\frac{d\chi}{dx}\right)=-2K\chi\quad\text{at } x=L/2
+             G\left(F-\frac{d\chi}{dx}\right)=2K\chi\quad\text{at } x=L/2
 
-   where F(E) is 1 for a field and E - E_F for a temperature gradient. The modes of M give the solution in closed form.
+   where x = 0 is the middle of the grain and F(E) is 1 for a field and E - E_F for a temperature gradient. chi is positive where
+   electrons pile up in front of a barrier. The modes of M give the solution in closed form (:class:`GrainEquation`).
 
 Without energy exchange this is a sum of resistances at each energy, 1/G + 1/(K L). With complete exchange it is one sum of
 resistances for all electrons together, and the grain keeps its own Seebeck coefficient.
@@ -152,6 +153,81 @@ def _normal_speed(band):
     return _normal_mass(band)[1].sum() * np.sqrt(band.conductivity_mass) if isinstance(band, EllipsoidalBand) else 1.0
 
 
+@dataclass(frozen=True)
+class GrainEquation:
+    """The equation of a grain between two boundaries on a grid of energies, from :meth:`PolycrystalModel.equation`.
+
+    Parameters
+    ----------
+    energy, excess : ndarray
+        Energy above the band edge, and above the Fermi level, eV.
+    weight : ndarray
+        Width of each energy step in an integral, eV. Divide by it to get a quantity per eV,
+        except at the band edge, where it is 0.
+    grain : ndarray
+        G times ``weight``: diffusion in the grain. Its sum times e is the conductivity of the crystal.
+    boundary : ndarray
+        K times ``weight``: one boundary.
+    exchange : ndarray
+        Symmetric matrix M: ``exchange @ chi`` is the rate at which each energy loses electrons to the others through phonons.
+    size : float
+        Distance between two boundaries, m.
+    """
+
+    energy: np.ndarray
+    excess: np.ndarray
+    weight: np.ndarray
+    grain: np.ndarray
+    boundary: np.ndarray
+    exchange: np.ndarray
+    size: float
+
+    def _modes(self):
+        """Inverse decay lengths Q and their modes, for M scaled with G."""
+        g = np.sqrt(self.grain)
+        decay, modes = np.linalg.eigh(self.exchange / np.outer(g, g))
+        return np.sqrt(np.clip(decay, 0, None)), modes
+
+    def _system(self, decay, modes):
+        """Q coth(Q L / 2) + 2 K / G."""
+        x = decay * self.size / 2
+        stiff = np.where(x > 1e-6, x / np.tanh(np.maximum(x, 1e-6)), 1.0) * 2 / self.size
+        return (modes * stiff) @ modes.T + np.diag(2 * self.boundary / self.grain)
+
+    def response(self, exchange="phonons"):
+        """Matrix Lambda: the flow at each energy, averaged over the grain, is Lambda @ F for a force F(E).
+
+        ``exchange`` can also be "none" or "full", the two limits in which electrons keep their energy or share one level at all
+        energies. They bound F @ Lambda @ F from below and from above.
+        """
+        grain, size = self.grain, self.size
+        if exchange == "none":
+            return np.diag(1 / (1 / grain + 1 / (self.boundary * size)))
+        if exchange == "full":
+            return np.diag(grain) - np.outer(grain, grain) / (grain.sum() + size * self.boundary.sum())
+        if exchange != "phonons":
+            raise ValueError("exchange must be 'phonons', 'none' or 'full'")
+        g = np.sqrt(grain)
+        return np.diag(grain) - 2 / size * np.outer(g, g) * np.linalg.inv(self._system(*self._modes()))
+
+    def profile(self, position, force=1.0):
+        """Departure chi and flow G (F - dchi/dx) at positions between -L/2 and L/2, as two arrays (position, energy).
+
+        ``force`` is F(E), for example 1 for a field or ``excess`` for a temperature gradient. The flow includes ``weight``.
+        """
+        x, half = np.atleast_1d(np.asarray(position, dtype=float))[:, None], self.size / 2
+        if np.any(np.abs(x) > half * (1 + 1e-9)):
+            raise ValueError("position must lie between -size/2 and size/2")
+        g, force = np.sqrt(self.grain), np.broadcast_to(np.asarray(force, dtype=float), self.grain.shape)
+        decay, modes = self._modes()
+        end = modes.T @ np.linalg.solve(self._system(decay, modes), g * force)      # modes of sqrt(G) chi at the boundary
+        q = np.maximum(decay, 1e-6 / half)                                          # slower modes are straight lines
+        fade, norm = np.exp(q * (np.abs(x) - half)), 1 - np.exp(-2 * q * half)
+        sinh = np.sign(x) * fade * (1 - np.exp(-2 * q * np.abs(x))) / norm          # sinh(q x) / sinh(q L / 2)
+        cosh = fade * (1 + np.exp(-2 * q * np.abs(x))) / norm
+        return (sinh * end) @ modes.T / g, self.grain * force - g * ((q * cosh * end) @ modes.T)
+
+
 class PolycrystalModel:
     """Conductivity and Seebeck coefficient of grains in series with their boundaries.
 
@@ -238,19 +314,21 @@ class PolycrystalModel:
                 out += change.T @ ((occupied * rate[::STEP])[here, None] * change)
         return out
 
+    def _equation(self, state):
+        energy, weight, inside = self._grain(state)
+        exchange = self._exchange(state, energy, weight) if self.energy_exchange else np.zeros((energy.size,) * 2)
+        return GrainEquation(energy, energy - state.fermi_level, weight, inside, self._interface(state, energy, weight, inside),
+                             exchange, self.grain_size)
+
+    def equation(self, temperature, density):
+        """The equation behind :meth:`solve` at one temperature and density, to look inside the grain: :class:`GrainEquation`."""
+        return self._equation(self.model.state(temperature, density))
+
     def _response(self, state):
         """Matrix of the currents of charge and heat driven by a field and by a temperature gradient, in particles, eV and m."""
-        energy, weight, inside = self._grain(state)
-        size, crossing = self.grain_size, self._interface(state, energy, weight, inside)
-        g, one, excess = np.sqrt(inside), np.ones(energy.size), energy - state.fermi_level
-        if self.energy_exchange:
-            decay, modes = np.linalg.eigh(self._exchange(state, energy, weight) / np.outer(g, g))
-            x = np.sqrt(np.clip(decay, 0, None)) * size / 2
-            stiff = np.where(x > 1e-6, x / np.tanh(np.maximum(x, 1e-6)), 1.0) * 2 / size
-            system = (modes * stiff) @ modes.T
-        else:
-            system = np.diag(np.full(energy.size, 2 / size))
-        system = system + np.diag(2 * crossing / inside)
+        eq = self._equation(state)
+        inside, crossing, size, one = eq.grain, eq.boundary, eq.size, np.ones(eq.energy.size)
+        excess, g, system = eq.excess, np.sqrt(inside), eq._system(*eq._modes())
         drop = self.boundary_temperature_drop
         # each force acts inside the grain and as a step at the boundary
         forces = [(one, 0 * one), ((1 - drop) * excess, drop * excess), (excess, 0 * one)]
@@ -287,4 +365,4 @@ class PolycrystalModel:
         return TransportResult(t.copy(), n.copy(), mu, sigma, s, kappa, mean)
 
 
-__all__ = ["GrainBarrier", "PolycrystalModel"]
+__all__ = ["GrainBarrier", "GrainEquation", "PolycrystalModel"]

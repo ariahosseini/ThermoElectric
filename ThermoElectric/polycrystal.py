@@ -5,7 +5,8 @@ over or through it, and exchange energy with the lattice before they meet the ne
 
 1. **The barrier** (:class:`GrainBarrier`). The wave equation gives the probability to pass a flat barrier, or the bent bands
    around trapped charge, including tunnelling. Only the energy of the motion across the boundary helps to pass. Its mass depends
-   on how the valley is turned to the boundary, so the result is averaged over all orientations.
+   on how the valley is turned to the boundary, so the result is averaged over all orientations. :class:`GrainLayer` calculates
+   the barrier of a thin layer from Poisson's equation instead of taking its height and width as input.
 2. **The interface.** At each energy, a boundary conducts like an interface between two crystals (Landauer),
 
    .. math:: K(E) = \frac{D\,\langle|v_n|\rangle}{2}\,
@@ -33,11 +34,14 @@ from numpy.polynomial.legendre import leggauss
 
 from .bands import EllipsoidalBand
 from .constants import EPS_0, HBAR_J, M_E, Q
-from .transport import TransportResult, coefficients
+from .electrostatics import AlignedLayer, align_layer
+from .transport import TransportModel, TransportResult, coefficients
 
 STEP = 5                    # every fifth point of the energy grid is enough here: 401 of 2001
 SLICES = 32                 # flat steps that represent a curved barrier
 EDGE = 2.5                  # how far electrons reach into the edges of a barrier; the tests solve the wave equation for this
+SLICE = 0.125e-9            # m; the same for a barrier from Poisson's equation, or longer if it is wider than 200 of them
+FLAT = 1e-3                 # eV; such a barrier ends where the bands of the grain are bent by less than this
 TINY = 1e-14                # smallest conductance kept, relative to the largest
 
 
@@ -99,11 +103,15 @@ class GrainBarrier:
             return np.zeros(e.size)
         reach = EDGE * HBAR_J * np.sqrt(self.height / (2 * band.conductivity_mass * M_E * Q)) / self.width
         out = np.zeros(e.size)
-        for v in heights:
+        for v, inside in zip(heights, self._materials(heights.size, thickness, conductance)):
             above = e > v
-            out[above] += thickness / conductance(e[above] - v + reach * v / self.height)
+            out[above] += thickness / inside(e[above] - v + reach * max(v, 0) / self.height)
             out[above] -= thickness / conductance(e[above])
         return np.maximum(out, 0)
+
+    def _materials(self, number, thickness, conductance):
+        """``conductance`` of the material in each slice: that of the grain."""
+        return [conductance] * number
 
     def transmission(self, band, energy, order=32, added=0.0):
         """Probability to pass, averaged over the directions of flight and the orientations of the boundary.
@@ -132,6 +140,106 @@ class GrainBarrier:
         passed = np.clip(passed, 0, 1)
         out = 1 - self.coverage * (1 - passed / (1 + added * passed))
         return out if np.ndim(energy) else float(out[0])
+
+
+@dataclass(frozen=True)
+class GrainLayer:
+    """A thin layer between two grains. Its barrier follows from Poisson's equation at the temperature and density of the grains.
+
+    Carriers from the grains spill into a layer that has fewer dopants, and their charge raises the band edge there. Pass the
+    layer to :class:`PolycrystalModel` as ``boundary``. :meth:`bands` shows the barrier.
+
+    >>> import ThermoElectric as te
+    >>> crystal = te.bulk_silicon_model()
+    >>> layer = te.GrainLayer(thickness=5e-9, scattering=[te.AcousticPhonons(), te.IntervalleyPhonons()])   # undoped silicon
+    >>> bands = layer.bands(crystal.state(500, 3e26))
+    >>> round(bands.height, 3), round(bands.width * 1e9, 1)                                                  # eV, nm
+    (0.183, 4.7)
+    >>> result = te.PolycrystalModel(crystal, grain_size=100e-9, boundary=layer).solve(temperature=500, density=3e26)
+
+    Parameters
+    ----------
+    thickness : float
+        m. Zero leaves only the carriers trapped at the boundary.
+    offset : float
+        Band edge of the layer minus that of the grains where they touch, eV.
+    doping : float
+        Ionized dopants in the layer that supply carriers, 1/m^3.
+    interface_carriers : float
+        Carriers trapped at the boundary, 1/m^2. Unlike :meth:`GrainBarrier.from_traps`, this also holds for heavy doping, where
+        the trapped charge cannot empty its surroundings.
+    material : Material or None
+        Band and dielectric constant of the layer in Poisson's equation. None means those of the grains.
+    scattering : sequence of Mechanism or None
+        What electrons collide with in the layer. None means the same as in the grains, including their dopants.
+    coverage : float
+        As for :class:`GrainBarrier`.
+    """
+
+    thickness: float
+    offset: float = 0.0
+    doping: float = 0.0
+    interface_carriers: float = 0.0
+    material: object = None
+    scattering: object = None
+    coverage: float = 1.0
+
+    def __post_init__(self):
+        if self.thickness < 0 or (self.thickness == 0 and self.interface_carriers <= 0):
+            raise ValueError("thickness must be positive, or 0 with interface_carriers above 0")
+
+    def bands(self, state):
+        """The :class:`~ThermoElectric.AlignedLayer` for one carrier state, ``model.state(temperature, density)``."""
+        return align_layer(self.thickness, self.offset, state.material, self.material or state.material, state.temperature,
+                           state.density, self.doping, self.interface_carriers)
+
+    def __call__(self, state):
+        """The barrier for one carrier state, with the methods of :class:`GrainBarrier`."""
+        bands, inside = self.bands(state), None
+        width = self.thickness
+        if not width:                       # width of the parabola with the same height and slope; full depletion gives N_t / N_d
+            width = 8 * EPS_0 * state.material.dielectric_constant * bands.height / (Q * self.interface_carriers)
+        if self.scattering is not None:
+            kernel = TransportModel(state.material, self.scattering).kernel(state)
+            inside = _conductance(state.band, state.energy, kernel, state.dos * state.velocity * state.window)
+        return _LayerBarrier(bands.height, width, "calculated", self.coverage, bands, inside)
+
+
+@dataclass(frozen=True, eq=False)
+class _LayerBarrier(GrainBarrier):
+    """Barrier with the profile ``bands``. ``inside`` is the conductance of the layer, or None for that of the grain."""
+
+    bands: AlignedLayer = None
+    inside: object = None
+
+    def __post_init__(self):
+        if not 0 <= self.coverage <= 1:
+            raise ValueError("coverage must be between 0 and 1")
+
+    def profile(self):
+        bands, half = self.bands, self.bands.thickness / 2
+        bent = bands.z[~bands.inside & (np.abs(bands.band_edge) > FLAT)]
+        end = max(half, bent.max() if bent.size else 0.0)
+        step = max(SLICE, end / 100)
+        if half:
+            step = half / max(1, round(half / step))                            # slices end at the faces
+        number = max(1, int(np.ceil(end / step - 1e-9)))
+        points = (np.arange(8 * number) + 0.5) / 8 * step
+        heights = bands.at(points).reshape(number, 8).mean(axis=1)
+        return np.concatenate([heights[::-1], heights]), step
+
+    def _materials(self, number, thickness, conductance):
+        if self.inside is None:
+            return [conductance] * number
+        middle = np.abs(np.arange(number) + 0.5 - number / 2) * thickness
+        return [self.inside if z < self.bands.thickness / 2 else conductance for z in middle]
+
+
+def _conductance(band, energy, inside, flux):
+    """D v^2 tau / 3 at any kinetic energy, from G = ``inside`` and D v (-df/dE) = ``flux`` at some energies."""
+    known = inside > 10 * TINY * inside.max()
+    path = inside[known] / flux[known]                          # v tau / 3
+    return lambda e: band.dos(e) * band.velocity(e) * np.interp(e, energy[known], path)
 
 
 def _gamma(band, energy):
@@ -242,14 +350,16 @@ class PolycrystalModel:
         The crystal inside the grains. Leave ``GrainBoundaries`` and ``BoundaryPotential`` out, or the boundaries count twice.
     grain_size : float
         Mean distance between two boundaries along the current, from the middle of one barrier to the middle of the next, m.
-    boundary : GrainBarrier or callable
-        The barrier, or a function of the carrier state that returns one. An object with ``transmission(band, energy)`` works too.
+    boundary : GrainBarrier, GrainLayer or callable
+        The barrier, or a function of the carrier state that returns one. A :class:`GrainLayer` calculates it. An object with
+        ``transmission(band, energy)`` works too.
     energy_exchange : bool
         Let electrons exchange energy with phonons on their way through a grain. The mechanisms of ``model`` that define
         ``exchange`` do this: intervalley and polar optical phonons. Without it, every electron keeps its energy through the whole
         crystal, which gives the upper limit for energy filtering.
     barrier_collisions : bool
-        Let electrons collide inside a :class:`GrainBarrier` as often as electrons with the same kinetic energy do in the grain.
+        Let electrons collide inside a :class:`GrainBarrier` as often as electrons with the same kinetic energy do in the grain,
+        or as the ``scattering`` of a :class:`GrainLayer` says.
         Without it, only the reflection by the barrier counts, which holds for barriers much thinner than the mean free path.
     boundary_temperature_drop : float
         Share of the temperature difference that falls at the boundaries instead of inside the grains: R k / (L + R k), with the
@@ -288,9 +398,7 @@ class PolycrystalModel:
         added = {}
         if self.barrier_collisions and hasattr(found, "collisions"):
             flux = weight * (state.dos * state.velocity * state.window)[::STEP]
-            known = inside > 10 * TINY * inside.max()
-            path = inside[known] / flux[known]                  # v tau / 3
-            conductance = lambda e: band.dos(e) * band.velocity(e) * np.interp(e, energy[known], path)
+            conductance = _conductance(band, energy, inside, flux)
             added["added"] = open_contact * found.collisions(band, energy, conductance)
         passed = np.clip(found.transmission(band, energy, **added), 0, 1 - 1e-12)
         out = weight * state.window[::STEP] * open_contact * passed / (1 - passed)
@@ -365,4 +473,4 @@ class PolycrystalModel:
         return TransportResult(t.copy(), n.copy(), mu, sigma, s, kappa, mean)
 
 
-__all__ = ["GrainBarrier", "GrainEquation", "PolycrystalModel"]
+__all__ = ["GrainBarrier", "GrainEquation", "GrainLayer", "PolycrystalModel"]

@@ -177,7 +177,7 @@ def gain(job):
     """Rise in conductivity through exchange alone, in %: direct solution and ours."""
     size, height = job
     model, where, passed = one_phonon_model(0.06), (500, 3e25), smooth_step(height)
-    direct = [angles_and_energies(model, size * 1e-9, passed, *where, 0.06, cells=320, frozen=x)[0] for x in (False, True)]
+    direct = [angles_and_energies(model, size * 1e-9, passed, *where, 0.06, cells=640, frozen=x)[0] for x in (False, True)]
     return 100 * (direct[0] / direct[1] - 1), our_gain(job)
 
 

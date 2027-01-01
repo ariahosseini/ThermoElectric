@@ -954,8 +954,8 @@ exchange can only raise it.
 
 *Middle and right: silicon with 3 × 10²⁰ carriers per cm³ at 500 K and a barrier of 0.15 eV, 5 nm wide, at every boundary.*
 
-**Filtering needs small grains.** In this example, phonons even out the energy within 11 nm. Grains of 100 nm then raise the Seebeck coefficient by 26 % instead of 82 %, and
-the power factor falls by 8 % instead of rising by 50 %. At 4 to 5 × 10²⁰ cm⁻³ a gain of 13 to 28 % is left if the barriers are about 25 nm apart, but a crystal with less doping is still better. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
+**Filtering needs small grains.** In this example, phonons even out the energy within 11 nm. Grains of 100 nm then raise the Seebeck coefficient by 25 % instead of 82 %, and
+the power factor falls by 9 % instead of rising by 50 %. At 4 to 5 × 10²⁰ cm⁻³ a gain of 12 to 27 % is left if the barriers are about 25 nm apart, but a crystal with less doping is still better. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
 little gain, for another reason: at heavy doping, charge trapped at the boundaries forms only small barriers.
 
 ![Map of the current over energy and position with and without exchange of energy, and mean energy of the current between two barriers](docs/images/grain_flow.png)

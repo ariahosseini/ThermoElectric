@@ -383,11 +383,14 @@ class PolycrystalModel:
         self.barrier_collisions = barrier_collisions
 
     def _grain(self, state):
-        """Energies, Simpson weights and the conductance of the grain on the coarser grid."""
+        """Energies, weights and the conductance of the grain on the coarser grid.
+
+        The weights must not alternate like those of Simpson's rule. Phonons connect energies between two points, and a point with
+        twice the weight would receive too few electrons for its size, on any grid.
+        """
         root = state.root[::STEP]
-        weight = np.ones(root.size)
-        weight[1:-1:2], weight[2:-1:2] = 4, 2
-        weight *= 2 * root * (root[1] - root[0]) / 3
+        weight = 2 * root * (root[1] - root[0])
+        weight[[0, -1]] /= 2
         inside = weight * self.model.kernel(state)[::STEP]
         return state.energy[::STEP], weight, np.maximum(inside, TINY * inside.max())
 

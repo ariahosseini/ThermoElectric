@@ -963,7 +963,7 @@ little gain, for another reason: at heavy doping, charge trapped at the boundari
 *The current through two grains of 100 nm. With exchange (left), it climbs over each barrier and sinks back within a few tens of nanometres. Without (middle), slow electrons stay blocked everywhere.*
 
 **More on a page of its own.** [Barriers at grain boundaries in detail](docs/grain_boundaries.md) derives and solves the equation, proves the bounds, and maps the conductivity, the Seebeck coefficient and the power factor
-over spacing, doping, height, width and temperature, also as surfaces. It ends with tests against a quantum simulation and a direct solution of the Boltzmann equation.
+over spacing, doping, height, width and temperature, also as surfaces. It writes the boundaries as a lifetime at each energy for other codes, and ends with tests against a quantum simulation and a direct solution of the Boltzmann equation.
 
 **Earlier work.** The ingredients are known. [Popescu & Haney](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=915037) put Landauer barriers in series with
 grains, without exchange of energy. [Moyzhes & Nemchinsky (1998)](https://pubs.aip.org/aip/apl/article-abstract/73/13/1895/519732/Thermoelectric-figure-of-merit-of-metal) set the spacing of barriers by the energy relaxation length, and
@@ -985,6 +985,7 @@ te.PolycrystalModel(crystal, 20e-9, charged).solve(300, 1e26).seebeck
 undoped = te.GrainLayer(5e-9, scattering=[te.AcousticPhonons(), te.IntervalleyPhonons()])          # silicon without dopants between the grains
 undoped.bands(crystal.state(500, 3e26)).height                                                     # 0.18 eV, from Poisson's equation
 te.PolycrystalModel(crystal, 100e-9, undoped).solve(500, 3e26).power_factor
+energy, tau, tau_boundary = te.PolycrystalModel(crystal, 100e-9, undoped).lifetimes(500, 3e26)     # the boundaries as a lifetime, for other codes
 ```
 
 - **No fit for silicon films.** With the barrier that Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981), found for other films, the model gives a mobility of 40 cm²/Vs for

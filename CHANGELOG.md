@@ -11,6 +11,7 @@
   position in a grain. A new page, [barriers at grain boundaries in detail](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/grain_boundaries.md), derives the equation and maps its results.
 - `GrainLayer`: a thin layer between the grains, such as silicon without dopants, whose barrier follows from Poisson's equation at each temperature and doping. `align_layer` and
   `AlignedLayer` give its bands. They also describe trapped charge in heavily doped grains, where full depletion fails. `examples/grain_layers.py` compares six layers.
+- `PolycrystalModel.lifetimes`: the boundaries as a lifetime at each energy, for use in other Boltzmann codes.
 - `PhononSpectrum.with_dopants`: phonons scattered by dopant atoms and by free carriers, for the lattice thermal conductivity and $ZT$ of doped
   silicon and silicon-germanium. Also `with_carriers`, `with_point_defects`, `with_scattering` for a rate of your own, and `dopant_variance`.
 - `PolarOpticalPhonons`: Fröhlich scattering with screening and nonparabolic bands. These phonons have no relaxation time, so

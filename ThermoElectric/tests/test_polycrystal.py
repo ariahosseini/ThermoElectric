@@ -313,11 +313,12 @@ def test_phonons_that_exchange_energy():
 
 # ---------------------------------------------------------------- an independent solution
 def angles_and_energies(model, size, passed, temperature, density, phonon, cells=80, order=12, per_phonon=6,
-                        frozen=False):
+                        frozen=False, lifetimes=False):
     """Conductivity and Seebeck coefficient from the Boltzmann equation on a grid of positions, directions and energies.
 
     Nothing is averaged over directions. ``passed`` depends on the energy only. With ``frozen``, electrons collide as often but
     keep their energy. Above 200 nm the result needs more ``cells``: 640 are enough up to 700 nm.
+    With ``lifetimes``, the function returns the energies and the lifetime of the boundaries at each of them.
     """
     state = model.state(temperature, density)
     energy = (np.arange(int(1.1 / phonon * per_phonon)) + 0.5) * phonon / per_phonon
@@ -375,6 +376,9 @@ def angles_and_energies(model, size, passed, temperature, density, phonon, cells
     found, failed = gmres(LinearOperator((n, n), matrix, dtype=float), start, rtol=1e-6, restart=200)
     assert not failed
     current = -weight * speed * fly(found.reshape(shape), force)[1] * phonon / per_phonon
+    if lifetimes:
+        crystal = weight * speed ** 2 / 3 / total * phonon / per_phonon
+        return energy, 1 / total / (crystal / current - 1)
     return Q * current.sum(), -(current @ energy / current.sum() - state.fermi_level) / temperature
 
 
@@ -446,6 +450,43 @@ def test_against_a_solution_with_angles(size):
     sigma, seebeck = angles_and_energies(model, size, passed, 500, 3e25, phonon)
     assert r.conductivity == pytest.approx(sigma, rel=0.04)
     assert r.seebeck == pytest.approx(seebeck, rel=0.02)
+
+
+# ---------------------------------------------------------------- the boundaries as a scattering rate
+def test_lifetime_without_exchange():
+    """1/tau = (4/3) (v/L) (1 - T)/T: a boundary is one more rate at each energy. It grows with the distance L."""
+    model, passed = one_phonon_model(0.06), smooth_step(0.15)
+    for size in (50e-9, 100e-9):
+        energy, crystal, boundary = te.PolycrystalModel(model, size, Passes(passed), energy_exchange=False).lifetimes(500, 3e25)
+        rate = 4 / 3 * SPHERE.velocity(energy) / size * (1 - passed(energy)) / passed(energy)
+        assert boundary == pytest.approx(1 / rate, rel=1e-4)
+        state = model.state(500, 3e25)
+        assert crystal == pytest.approx(np.interp(energy, state.energy, model.lifetime(state)))
+
+
+def test_lifetime_against_a_solution_with_angles():
+    """With exchange. The lifetimes differ most where the boundaries hardly matter and a small difference decides."""
+    model, passed, size = one_phonon_model(0.06), smooth_step(0.25), 80e-9
+    energy, direct = angles_and_energies(model, size, passed, 500, 3e25, 0.06, cells=160, lifetimes=True)
+    where, _, ours = te.PolycrystalModel(model, size, Passes(passed)).lifetimes(500, 3e25)
+    here = (energy > 0.05) & (energy < 0.4)
+    assert direct[here].max() > 100 * direct[here].min()
+    assert np.exp(np.interp(energy, where, np.log(ours)))[here] == pytest.approx(direct[here], rel=0.14)
+
+
+@pytest.mark.parametrize("size", [20e-9, 100e-9])
+def test_lifetime_gives_the_conductivity_and_the_seebeck_coefficient(size):
+    """Integrated like any other lifetime, as another code would do it. The heat that electrons conduct comes out too low."""
+    layer = te.GrainLayer(5e-9, scattering=[te.AcousticPhonons(), te.IntervalleyPhonons()])
+    model, state = te.PolycrystalModel(SILICON, size, layer), SILICON.state(500, 3e26)
+    energy, crystal, boundary = model.lifetimes(500, 3e26)
+    assert np.all(boundary > 0)
+    flux = np.interp(energy, state.energy, state.dos * state.velocity ** 2 / 3 * state.window)
+    sigma, seebeck, heat, _ = te.coefficients(energy, flux / (1 / crystal + 1 / boundary), state.fermi_level, 500)
+    r = model.solve(500, 3e26)
+    assert sigma == pytest.approx(r.conductivity, rel=1e-3)
+    assert seebeck == pytest.approx(r.seebeck, rel=1e-3)
+    assert heat < 0.8 * r.thermal_conductivity
 
 
 # ---------------------------------------------------------------- measurements

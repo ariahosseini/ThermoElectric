@@ -435,6 +435,33 @@ class PolycrystalModel:
         """The equation behind :meth:`solve` at one temperature and density, to look inside the grain: :class:`GrainEquation`."""
         return self._equation(self.model.state(temperature, density))
 
+    def lifetimes(self, temperature, density):
+        r"""The boundaries as a scattering rate: energies (eV), lifetime in the crystal and lifetime from the boundaries (s).
+
+        In an electric field, the current J(E) at each energy is that of a crystal with the lifetime tau_eff, where J_0 and tau
+        belong to the crystal without boundaries:
+
+        .. math:: \frac{1}{\tau_\mathrm{eff}}=\frac{1}{\tau}+\frac{1}{\tau_b},\qquad \tau_\mathrm{eff}=\tau\frac{J(E)}{J_0(E)}
+
+        If electrons keep their energy (``energy_exchange=False``), a spherical band gives 1/tau_b = (4/3) (v/L) (1 - T)/T with
+        the share T of electrons that pass. Otherwise tau_b describes this crystal at this temperature and density only.
+
+        tau_eff gives the conductivity and the Seebeck coefficient of :meth:`solve`, also in another Boltzmann code that takes
+        a lifetime at each energy. It does not give the heat that electrons conduct: a temperature gradient needs other lifetimes.
+
+        >>> import ThermoElectric as te
+        >>> model = te.PolycrystalModel(te.bulk_silicon_model(), 100e-9, te.GrainBarrier(0.15, 5e-9))
+        >>> energy, crystal, boundary = model.lifetimes(temperature=500, density=3e26)
+        >>> together = 1 / (1 / crystal + 1 / boundary)
+        """
+        state = self.model.state(temperature, density)
+        eq = self._equation(state)
+        known = eq.grain > 10 * TINY * eq.grain.max()
+        share = (eq.response().sum(axis=1) / eq.grain)[known]
+        crystal = np.broadcast_to(self.model.lifetime(state), state.energy.shape)[::STEP][known]
+        with np.errstate(divide="ignore"):
+            return eq.energy[known], crystal, crystal * share / (1 - share)
+
     def _response(self, state):
         """Matrix of the currents of charge and heat driven by a field and by a temperature gradient, in particles, eV and m."""
         eq = self._equation(state)

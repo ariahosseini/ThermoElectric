@@ -755,7 +755,7 @@ def grain_barriers():
         axes[0].plot(e, barrier.transmission(silicon.band, e), color=color, label=label)
     axes[0].set(xlabel="Energy (eV)", ylabel="Share of electrons that pass", title="Barriers in silicon", ylim=(0, 1))
     axes[0].legend(fontsize=9)
-    size, crystal, barrier = np.logspace(np.log10(5e-9), np.log10(2e-6), 25), model.solve(*where), te.GrainBarrier(0.15, 4e-9)
+    size, crystal, barrier = np.logspace(np.log10(5e-9), np.log10(2e-6), 25), model.solve(*where), te.GrainBarrier(0.15, 5e-9)
     for exchange, label, color, style in ((True, "electrons exchange energy with phonons", BLUE, "-"),
                                           (False, "electrons keep their energy", ORANGE, "--")):
         r = [te.PolycrystalModel(model, x, barrier, energy_exchange=exchange).solve(*where) for x in size]

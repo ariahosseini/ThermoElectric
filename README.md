@@ -186,7 +186,7 @@ checklist to go through before you publish.
 | Electrons and holes | `TwoBandModel`, `two_band_silicon` | charge neutrality at a given doping, bipolar heat, a separate barrier for each carrier |
 | Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
 | Grain boundaries as weak scatterers | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
-| Barriers at grain boundaries | `PolycrystalModel`, `GrainBarrier` | grains and barriers in series: tunnelling, trapped charge, partly covered boundaries, and electrons that exchange energy with phonons in between |
+| [Barriers at grain boundaries](docs/grain_boundaries.md) | `PolycrystalModel`, `GrainBarrier` | grains and barriers in series: tunnelling, trapped charge, partly covered boundaries, and electrons that exchange energy with phonons in between |
 | Lattice thermal conductivity | `PorousLattice`, `silicon_phonons`, `silicon_germanium_phonons` | first-principles phonons, scattered by dopants, free carriers and grains; closed formula or random walk around pores and through films |
 | Closely packed pores | `PorousLattice.transport`, `method="walk"` | electrons and phonons followed through the same square, hexagonal or fcc array, with ellipsoidal valleys for the electrons and an optional dead layer under the walls |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
@@ -938,23 +938,31 @@ conductance $G$ of the crystal (next step) at the kinetic energy that is left in
 compare this with the wave equation for electrons that collide inside the barrier: over ten barriers, the interface conducts within 20 % of it, while reflection alone lets up to four times too much through.
 
 **What happens in the grain.** Between two boundaries at a distance $L$, electrons diffuse with $G(E)=\tfrac13Dv^2\tau\thinspace(-\partial f/\partial E)$. They also absorb and emit
-phonons, which pulls their distribution back to equilibrium. With $\chi$ for the departure from equilibrium and $M$ for the exchange of energy,
+phonons, which pulls their distribution back to equilibrium. With $\chi$ for the departure from equilibrium, positive where electrons pile up in front of a barrier, and $M$ for the exchange of energy,
 
 $$
-\frac{d}{dx}\left[G\frac{d\chi}{dx}\right] = M\chi, \qquad G\left(F+\frac{d\chi}{dx}\right) = -2K\chi \enspace\text{ at } x=L/2
+\frac{d}{dx}\left[G\frac{d\chi}{dx}\right] = M\chi, \qquad G\left(F-\frac{d\chi}{dx}\right) = 2K\chi \enspace\text{ at } x=L/2
 $$
 
-where $F$ is 1 for an electric field and $E-E_f$ for a temperature gradient. $M$ follows from the same intervalley and polar optical phonons that limit the
+where $x=0$ is the middle of the grain, and $F$ is 1 for an electric field and $E-E_f$ for a temperature gradient. $M$ follows from the same intervalley and polar optical phonons that limit the
 mobility, so no relaxation length has to be guessed. Two limits are simple. Electrons that keep their energy add resistances at each energy, $1/G+1/KL$, and filtering works
-fully. Electrons that exchange it at once add one resistance for all, and the grain keeps its own Seebeck coefficient.
+fully. Electrons that exchange it at once add one resistance for all, and the grain keeps its own Seebeck coefficient. For the same grains and boundaries, these two limits are also exact bounds on the conductivity:
+exchange can only raise it.
 
 ![Share of electrons that pass three barriers, and Seebeck coefficient and power factor against the distance between boundaries](docs/images/readme_grain_barriers.png)
 
-*Middle and right: silicon with 3 × 10²⁰ carriers per cm³ at 500 K and a barrier of 0.15 eV, 4 nm wide, at every boundary.*
+*Middle and right: silicon with 3 × 10²⁰ carriers per cm³ at 500 K and a barrier of 0.15 eV, 5 nm wide, at every boundary.*
 
-**Filtering needs small grains.** In this example, phonons even out the energy within 11 nm. Grains of 100 nm then raise the Seebeck coefficient by 22 % instead of 59 %, and
-the power factor falls by 8 % instead of rising by 35 %. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
+**Filtering needs small grains.** In this example, phonons even out the energy within 11 nm. Grains of 100 nm then raise the Seebeck coefficient by 26 % instead of 82 %, and
+the power factor falls by 8 % instead of rising by 50 %. At 4 to 5 × 10²⁰ cm⁻³ a gain of 13 to 28 % is left if the barriers are about 25 nm apart, but a crystal with less doping is still better. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
 little gain, for another reason: at heavy doping, charge trapped at the boundaries forms only small barriers.
+
+![Map of the current over energy and position with and without exchange of energy, and mean energy of the current between two barriers](docs/images/grain_flow.png)
+
+*The current through two grains of 100 nm. With exchange (left), it climbs over each barrier and sinks back within a few tens of nanometres. Without (middle), slow electrons stay blocked everywhere.*
+
+**More on a page of its own.** [Barriers at grain boundaries in detail](docs/grain_boundaries.md) derives and solves the equation, proves the bounds, and maps the conductivity, the Seebeck coefficient and the power factor
+over spacing, doping, height, width and temperature, also as surfaces. It ends with tests against a quantum simulation and a direct solution of the Boltzmann equation.
 
 **Earlier work.** The ingredients are known. [Popescu & Haney](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=915037) put Landauer barriers in series with
 grains, without exchange of energy. [Moyzhes & Nemchinsky (1998)](https://pubs.aip.org/aip/apl/article-abstract/73/13/1895/519732/Thermoelectric-figure-of-merit-of-metal) set the spacing of barriers by the energy relaxation length, and
@@ -968,6 +976,7 @@ layer = te.GrainBarrier(height=0.66, width=0.7e-9)                              
 polycrystal = te.PolycrystalModel(crystal, grain_size=100e-9, boundary=layer)
 polycrystal.solve(temperature=300, density=2.4e26).mobility
 polycrystal.energy_relaxation_length(300, 2.4e26)                               # m; boundaries filter if they are closer
+polycrystal.equation(300, 2.4e26).response("none")                              # the matrices of the equation, and its limits
 
 charged = te.GrainBarrier.from_traps(trap_density=3e17, doping=1e26, dielectric_constant=11.7, coverage=0.8)
 te.PolycrystalModel(crystal, 20e-9, charged).solve(300, 1e26).seebeck

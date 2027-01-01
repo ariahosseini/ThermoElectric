@@ -1,0 +1,245 @@
+# Barriers at grain boundaries in detail
+
+This page looks inside `PolycrystalModel`: what the equation means, how it is solved, what happens between two barriers, and how the result depends on spacing, doping, barrier and
+temperature. The [theory section](theory.md#barriers-at-grain-boundaries) has the short version.
+
+Unless stated otherwise, the plots are for n-type silicon with 3 × 10²⁰ electrons per cm³ at 500 K and barriers of 0.15 eV, 5 nm wide. "Relative to a crystal" means the same silicon
+without barriers. [`examples/grain_boundary_maps.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_maps.py) draws all of them, and
+[`examples/grain_boundary_checks.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_checks.py) runs the tests at the end.
+
+**The main results**
+
+- A barrier that stops slow electrons raises the Seebeck coefficient. Phonons undo this within about 11 nm in heavily doped silicon.
+- The same exchange of energy brings back part of the conductivity that the barriers took away. It can only raise the conductivity, never lower it.
+- A model without exchange therefore errs twice: its Seebeck coefficient is too high and its conductivity too low. The power factor comes out too high in most of the cases below.
+- With exchange, no combination of spacing and doping on this page beats the best crystal without barriers.
+
+## The three ingredients
+
+![Share of electrons that pass a barrier, conductivity of grain and boundaries against energy, and map of the energies that phonons connect](images/grain_parts.png)
+
+*Left: barriers of 5 nm; on the dotted line, the energy equals the height. Middle: $G$ and $KL$ for three distances $L$. Right: how strongly phonons connect two energies.*
+
+**The grain.** At each energy $E$ above the band edge, electrons diffuse through the grain with
+
+$$
+G(E)=\tfrac13 Dv^2\tau\left(-\frac{\partial f}{\partial E}\right)
+$$
+
+where $D$ is the density of states, $v$ the speed, $\tau$ the lifetime and $f$ the Fermi function. Its integral times $e^2$ is the conductivity of the crystal.
+
+**The boundary.** Two sides of a boundary whose electrons differ by $\Delta$ in their electrochemical potential exchange $C\bar{\mathcal T}\Delta$ electrons, where
+
+$$
+C=\tfrac12 D\thinspace\langle|v_n|\rangle\left(-\frac{\partial f}{\partial E}\right)
+$$
+
+counts the electrons that arrive: half of them move toward the boundary, with the mean speed $\langle|v_n|\rangle$ across it. $\bar{\mathcal T}$ is the share that passes. Even an open boundary,
+$\bar{\mathcal T}=1$, would then have the resistance $1/C$. That is the resistance of a contact, not of a barrier, and $G$ already describes the material on both sides. Without it, the barrier has the
+resistance $1/C\bar{\mathcal T}-1/C$, or
+
+$$
+K(E)=C\thinspace\frac{\bar{\mathcal T}}{1-\bar{\mathcal T}}
+$$
+
+Collisions inside the barrier add $w/G_b-w/G$ to $1/K$ (see the [theory section](theory.md#barriers-at-grain-boundaries)). The middle panel compares the grain with all boundaries in series, $KL$. Slow electrons are
+limited by the boundaries and fast ones by the grain. The energy where the two curves cross moves down as the barriers move apart.
+
+**The phonons.** An electron at $E$ that absorbs a phonon moves to $E+\hbar\omega$, and emission is the reverse. In equilibrium the two flows cancel. Otherwise the net flow is proportional to the
+difference of the departures $\chi$ from equilibrium at the two energies:
+
+$$
+\chi^{\mathsf T}M\chi=\sum_\nu\int dE\enspace D\left(-\frac{\partial f}{\partial E}\right)W_\nu\left[\chi(E+\hbar\omega_\nu)-\chi(E)\right]^2
+$$
+
+$W_\nu$ is the rate of absorption, including the empty final states. It is the rate that also enters $\tau$, so nothing new has to be chosen. In the right panel, the two strong lines belong to the
+62 meV phonon of silicon. The weaker ones belong to phonons of 12 to 59 meV. If all energies have the same $\chi$, nothing flows between them: $M\mathbf 1=0$.
+
+Collisions with impurities keep the energy. Acoustic phonons exchange only about 11 meV at a time and are left out.
+
+## The equation and its solution
+
+Count electrons at each energy. Inside the grain, what flows away along $x$ must come from other energies. At a boundary, what arrives through the grain must pass the barrier. With $x=0$ in the middle of the grain, $\chi$ is odd,
+so the two sides of the boundary differ by $2\chi(L/2)$:
+
+$$
+\frac{d}{dx}\left[G\frac{d\chi}{dx}\right]=M\chi, \qquad G\left(F-\frac{d\chi}{dx}\right)=2K\chi \enspace\text{ at } x=L/2
+$$
+
+$F(E)$ is the force: 1 for an electric field, which pushes all electrons equally, and $E-E_f$ for a temperature gradient. $\chi$ is positive where electrons pile up in front of a barrier.
+
+On a grid of energies, $G$ and $K$ are diagonal matrices and $M$ is a symmetric matrix. Three steps solve the equation:
+
+1. With $y=G^{1/2}\chi$ and $Q^2=G^{-1/2}MG^{-1/2}$, the first line becomes $y''=Q^2y$.
+2. Its odd solution is $y(x)=\sinh(Qx)\thinspace\sinh(QL/2)^{-1}\thinspace y(L/2)$.
+3. The second line gives $y(L/2)=\left[Q\coth(QL/2)+2K/G\right]^{-1}G^{1/2}F$.
+
+The flow at each energy, averaged over the grain, is $GF-(2/L)\thinspace G\chi(L/2)=\Lambda F$ with
+
+$$
+\Lambda=G-\frac2L\thinspace G^{1/2}\left[Q\coth\frac{QL}{2}+\frac{2K}{G}\right]^{-1}G^{1/2}
+$$
+
+The conductivity and the Seebeck coefficient of electrons follow as
+
+$$
+\sigma=e^2\thinspace\mathbf 1^{\mathsf T}\Lambda\mathbf 1, \qquad S=-\frac{1}{eT}\thinspace\frac{\mathbf 1^{\mathsf T}\Lambda(E-E_f)}{\mathbf 1^{\mathsf T}\Lambda\mathbf 1}
+$$
+
+The vector of ones on the right is the field, and the one on the left adds up all energies.
+
+`PolycrystalModel.equation` returns these matrices, so you can look at every part or change one:
+
+```python
+import dataclasses
+import numpy as np
+import ThermoElectric as te
+
+model = te.PolycrystalModel(te.bulk_silicon_model(), 100e-9, te.GrainBarrier(height=0.15, width=5e-9))
+eq = model.equation(temperature=500, density=3e26)
+
+conductivity = te.constants.Q * eq.response().sum()                    # S/m, the same as model.solve(500, 3e26).conductivity
+lower, upper = (te.constants.Q * eq.response(x).sum() for x in ("none", "full"))
+chi, flow = eq.profile(np.linspace(-50e-9, 50e-9, 101))                # departure and flow over position and energy
+wider = dataclasses.replace(eq, size=300e-9).response()                # other spacings reuse the same ingredients
+```
+
+## Inside a grain
+
+![Map of the current over energy and position with and without exchange of energy, and mean energy of the current between two barriers](images/grain_flow.png)
+
+*Left and middle: current at each energy through two grains of 100 nm. Orange: the barriers. Right: mean energy of the electrons that carry the current.*
+
+If electrons keep their energy, the current flows at the same energies everywhere, and slow electrons stay blocked also in the middle of the grain. With exchange, the current rises above the barrier in
+front of it and sinks back behind it. In the middle of a 100 nm grain it carries 58 meV, close to the 55 meV of the crystal, and at the barrier 116 meV. Barriers 20 nm apart
+leave no room for this: the energy stays above 100 meV all the way. The Seebeck coefficient is this mean energy, averaged along the way and divided by $eT$.
+
+![Surfaces of the current and of the departure from equilibrium over energy and position](images/grain_flow_3d.png)
+
+*The same grain as surfaces. Left: the current climbs at both ends of the grain. Right: electrons pile up in front of the barrier at the right end (blue) and are missing behind the one at the left end
+(red), most of all slow ones.*
+
+## Two limits, two bounds
+
+**No exchange.** With $M=0$, resistances add at each energy: $\Lambda_\text{none}=\left[G^{-1}+(KL)^{-1}\right]^{-1}$.
+
+**Full equilibration.** With very strong exchange, all energies share one level, $\chi(E,x)=u(x)$. Summed over all energies, $M$ drops out and $u=ax$ is a straight line. The boundary condition gives
+$a=\mathbf 1^{\mathsf T}GF/(\mathbf 1^{\mathsf T}G\mathbf 1+L\thinspace\mathbf 1^{\mathsf T}K\mathbf 1)$, and therefore
+
+$$
+\Lambda_\text{full}=G-\frac{G\mathbf 1\mathbf 1^{\mathsf T}G}{\mathbf 1^{\mathsf T}G\mathbf 1+L\thinspace\mathbf 1^{\mathsf T}K\mathbf 1}
+$$
+
+Only the total resistances add, and the Seebeck coefficient is that of the crystal.
+
+**Why these are bounds.** The solution is the minimum of
+
+$$
+P[\chi]=\frac1L\left\lbrace\int_{-L/2}^{L/2}\left[(F-\chi')^{\mathsf T}G(F-\chi')+\chi^{\mathsf T}M\chi\right]dx+4\chi^{\mathsf T}K\chi\Big|_{L/2}\right\rbrace
+$$
+
+over all odd $\chi(x)$, and the minimum is $F^{\mathsf T}\Lambda F$. The three terms are the losses in the grain, through phonons and at the barrier.
+
+- The term with $M$ is never negative. Leaving it out lowers $P$ for every $\chi$, so it also lowers the minimum. That gives the lower bound, and it shows that more exchange never lowers $F^{\mathsf T}\Lambda F$.
+- Any trial function lies at or above the minimum. The best one that is the same at all energies costs nothing in $M$ and gives $\Lambda_\text{full}$, the upper bound.
+
+With $F=1$ this means $\sigma_\text{none}\le\sigma\le\sigma_\text{full}$ for the same $G$ and $K$, whatever the band, the barrier and the phonons are. The Seebeck coefficient and the power factor have no such bound.
+
+![Conductivity, Seebeck coefficient and power factor against the distance between barriers, with the two limits](images/grain_spacing.png)
+
+| Distance | σ: exchange (none, full) | S: exchange (none, full) |
+|---|---|---|
+| 20 nm | 0.23 (0.22, 0.29) | 1.97 (2.17, 1) |
+| 100 nm | 0.58 (0.45, 0.67) | 1.26 (1.82, 1) |
+| 1000 nm | 0.93 (0.77, 0.95) | 1.03 (1.34, 1) |
+
+Close barriers follow the limit without exchange, distant ones that of full equilibration. The conductivity at 1 µm is still 21 % above the value without exchange, although the grain is 90 times longer than the relaxation
+length. Adding resistances at each energy is therefore wrong even for large grains.
+
+## Spacing and doping
+
+![Maps of the power factor over spacing and doping without and with exchange, map of the rise in conductivity, and power factor at the best distance](images/grain_doping.png)
+
+*Top: power factor relative to a crystal of the same doping. Blue is a gain, red a loss. Bottom left: how much exchange raises the conductivity. Bottom right: absolute values at the best distance between 15 nm and 1 µm.*
+
+- **The gain shrinks and moves.** Without exchange, barriers about 100 nm apart raise the power factor by 71 % at 4 × 10²⁰ cm⁻³ and by 79 % at 5 × 10²⁰ cm⁻³. With exchange, 13 % and 28 % are left, and the barriers have to be 23 to 27 nm apart,
+  about two relaxation lengths.
+- **At 3 × 10²⁰ cm⁻³ and below, the gain is gone** for this barrier.
+- **The conductivity gains most at light doping,** up to 72 %, where nearly all electrons are slower than the barrier and depend on phonons to cross it.
+- **The crystal wins overall.** Its power factor is highest near 7 × 10¹⁹ cm⁻³, at 4.9 mW/(m K²). Barriers reach 5.3 without exchange, but only 4.2 with it.
+
+![Surfaces of the power factor over spacing and doping without and with exchange](images/grain_power_3d.png)
+
+*The same power factor as surfaces in absolute units. The orange line is the crystal without barriers. Exchange removes the ridge at heavy doping.*
+
+## Height, width and temperature
+
+![Maps of conductivity, Seebeck coefficient and power factor over spacing and height of the barrier](images/grain_barriers.png)
+
+Higher barriers cost more conductivity than they bring in the Seebeck coefficient. At this doping the best case is a gain of 5 %, with about 0.1 eV and 30 nm.
+
+![Map of the energy relaxation length over temperature and doping, and of the power factor over spacing and temperature, and over spacing and width](images/grain_temperature.png)
+
+**The relaxation length** is $\lambda^2=u^{\mathsf T}Gu/u^{\mathsf T}Mu$ with $u=E-\langle E\rangle$, the energy counted from its mean in the current of the crystal. `energy_relaxation_length` returns it. In silicon between 200 and 1200 K and
+from 10¹⁸ to 10²¹ cm⁻³ it lies between 10 and 27 nm, and it falls with doping. At a fixed barrier, heating makes the loss at small distances larger. Only near 300 K and 30 nm does this barrier bring a small gain.
+
+## How much the choices matter
+
+The first three columns hold for 100 nm and 3 × 10²⁰ cm⁻³ and are relative to the crystal in the same row. The last one compares the best power factor over nine dopings (3 × 10¹⁹ to 5 × 10²⁰ cm⁻³) and twelve distances (15 nm to 1 µm) with that of the
+best crystal. Values without exchange are in brackets.
+
+| Case | σ | S | Power factor | Best case |
+|---|---|---|---|---|
+| 0.15 eV, 5 nm, 500 K | 0.58 (0.45) | 1.26 (1.82) | 0.92 (1.50) | 0.86 (1.10) |
+| 0.10 eV | 0.83 (0.76) | 1.11 (1.29) | 1.01 (1.28) | 0.97 (1.02) |
+| 0.20 eV | 0.29 (0.20) | 1.47 (2.53) | 0.64 (1.29) | 0.66 (1.20) |
+| 3 nm wide | 0.71 (0.67) | 1.14 (1.30) | 0.92 (1.14) | 0.93 (0.96) |
+| 8 nm wide | 0.53 (0.39) | 1.29 (2.02) | 0.87 (1.59) | 0.83 (1.28) |
+| 300 K | 0.39 (0.31) | 1.52 (2.60) | 0.92 (2.12) | 0.58 (1.05) |
+| 800 K | 0.73 (0.60) | 1.12 (1.40) | 0.93 (1.18) | 0.97 (1.10) |
+| twice as many collisions with impurities | 0.68 (0.54) | 1.17 (1.64) | 0.94 (1.46) | 0.89 (1.02) |
+| no collisions inside the barrier | 0.60 (0.46) | 1.26 (1.82) | 0.95 (1.54) | 0.87 (1.11) |
+
+Twice as many collisions with impurities matter because the model conducts 1.2 to 1.5 times too well at 1 to 3 × 10²⁰ cm⁻³ and 300 K (see the [validation](validation.md)). The numbers move, but exchange changes the result the same way in every row.
+
+## Tests
+
+![Seebeck coefficient and conductance against a quantum simulation, and rise in conductivity against a direct solution of the Boltzmann equation](images/grain_checks.png)
+
+**A quantum simulation.** [Kim & Lundstrom (2012)](https://docs.lib.purdue.edu/nanopub/1264) simulated a wire of 300 nm with barriers of 5 nm and phonons of 20 meV. The equation in one dimension, with their mass, phonons and barriers and nothing fitted, gives these rms differences over
+60 wires with barriers 20 to 300 nm apart. The points were read from their figures to 1 to 2 %.
+
+| Version of the model | Conductance | Seebeck coefficient | Power factor |
+|---|---|---|---|
+| **equation** | 8 % | 3 % | 3 % |
+| no exchange | 17 % | 32 % | 46 % |
+| full equilibration | 15 % | 33 % | 47 % |
+| sharp levels in the grains | 7 % | 8 % | 10 % |
+| broad levels in the barrier too | 12 % | 6 % | 2 % |
+| no exchange, broad levels in the barrier too | 9 % | 26 % | 51 % |
+| no collisions inside the barrier | 23 % | 11 % | 51 % |
+
+The Seebeck coefficient shows clearly that electrons exchange energy. The conductance alone does not: without exchange, a different treatment of the barrier fits it about as well.
+
+**The Boltzmann equation.** The right panel isolates the effect on the conductivity. The Boltzmann equation is solved over position, direction and energy for a simple band (0.3 electron masses, 60 meV phonons, 3 × 10¹⁹ cm⁻³, 500 K). Electrons collide equally
+often in both cases, and only whether optical phonons change their energy is switched. The conductivity rises by 1 to 125 %, and the equation gives the same within about one percentage point.
+
+**Measured films.** For polycrystalline silicon see the [validation](validation.md#polycrystalline-silicon).
+
+## What is left out
+
+- Grains are equal and in series, and electrons arrive at a boundary from random directions.
+- Electrons do not exchange energy inside the barrier itself.
+- Collisions between electrons, phonon drag and quantum states that span several barriers are missing.
+- Charge trapped at a boundary makes only small barriers at such doping ([Bachmann et al., 2012](https://doi.org/10.1103/PhysRevB.86.115320)). The barriers on this page stand for thin layers of another phase.
+
+More in [limits](limits.md).
+
+## Sources
+
+- Conductivity at each energy: G. D. Mahan & J. O. Sofo, [PNAS 93, 7436 (1996)](https://doi.org/10.1073/pnas.93.15.7436); C. Jeong et al., [J. Appl. Phys. 107, 023707 (2010)](https://arxiv.org/abs/0909.5222).
+- Conductance of a boundary: R. Landauer, [Philos. Mag. 21, 863 (1970)](https://doi.org/10.1080/14786437008238472); U. Sivan & Y. Imry, [Phys. Rev. B 33, 551 (1986)](https://doi.org/10.1103/PhysRevB.33.551);
+  A. Popescu & P. M. Haney, [J. Appl. Phys. 115, 123701 (2014)](https://doi.org/10.1063/1.4869259).
+- Resistive surfaces without exchange: Yu. G. Gurevich et al., [Semiconductors 27, 566 (1993)](https://arxiv.org/abs/cond-mat/9706178).
+- Minimum principles for the Boltzmann equation: J. M. Ziman, [Can. J. Phys. 34, 1256 (1956)](https://doi.org/10.1139/p56-139); D. Benin, [Phys. Rev. B 1, 2777 (1970)](https://doi.org/10.1103/PhysRevB.1.2777).
+- The same kind of equation for spin-up and spin-down electrons in magnetic layers: T. Valet & A. Fert, [Phys. Rev. B 48, 7099 (1993)](https://doi.org/10.1103/PhysRevB.48.7099).

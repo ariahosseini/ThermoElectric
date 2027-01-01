@@ -34,7 +34,7 @@ from .materials import (
     silicon_germanium,
     silicon_holes,
 )
-from .polycrystal import GrainBarrier, PolycrystalModel
+from .polycrystal import GrainBarrier, GrainEquation, PolycrystalModel
 from .scattering import *  # noqa: F401,F403
 from .scattering import __all__ as _scattering
 from .transport import TransportModel, TransportResult, bulk_silicon_model, coefficients, combine_bands
@@ -43,7 +43,7 @@ from .two_bands import TwoBandModel, TwoBandResult, two_band_silicon
 __version__ = "2.3.0"
 
 __all__ = ["AlignedBands", "Band", "CarrierState", "EllipsoidalBand", "FitResult", "FullBand", "GrainBarrier",
-           "IntervalleyPhonon", "Material", "PhenomenologicalFilter", "PhononSpectrum", "PolycrystalModel",
+           "GrainEquation", "IntervalleyPhonon", "Material", "PhenomenologicalFilter", "PhononSpectrum", "PolycrystalModel",
            "PorousLattice", "SoftPhonon", "SurfaceInclusions",
            "TabulatedBand", "TransportModel", "TransportResult", "TransportTensors", "TwoBandModel", "TwoBandResult",
            "align_sphere", "best_threshold", "bulk_silicon_model", "carrier_density", "carrier_state", "coefficients",

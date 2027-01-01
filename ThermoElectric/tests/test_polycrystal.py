@@ -1,4 +1,6 @@
 """Grains in series with their boundaries, against exact limits, an independent solution and measured polycrystalline silicon."""
+import dataclasses
+
 import numpy as np
 import pytest
 from scipy.sparse.linalg import LinearOperator, gmres
@@ -167,6 +169,49 @@ def test_wide_grains_keep_their_seebeck_coefficient():
     assert extra[0] == pytest.approx(extra[1], rel=0.02)
 
 
+@pytest.mark.parametrize("size", [10e-9, 100e-9, 2e-6])
+def test_equation_of_the_grain(size):
+    """The profile solves the equation and its boundary condition, and its mean flow gives the coefficients."""
+    model = te.PolycrystalModel(SILICON, size, te.GrainBarrier(0.15, 5e-9))
+    eq, r = model.equation(500, 3e26), model.solve(500, 3e26)
+    inside = eq.response()
+    assert Q * inside.sum() == pytest.approx(r.conductivity)
+    assert -(inside @ eq.excess).sum() / inside.sum() / 500 == pytest.approx(r.seebeck)
+    for force in (np.ones(eq.energy.size), eq.excess):
+        mean = inside @ force
+        chi, flow = eq.profile([-size / 2, size / 2], force)
+        np.testing.assert_allclose(chi[0], -chi[1])
+        known = eq.grain > 1e-9 * eq.grain.max()
+        np.testing.assert_allclose(flow[1][known], (2 * eq.boundary * chi[1])[known], atol=1e-7 * flow[1].max())
+        x, h = np.linspace(-0.45, 0.45, 7) * size, 1e-4 * min(size, 1e-8)
+        (chi, _), (_, ahead), (_, behind) = (eq.profile(x + d, force) for d in (0, h, -h))
+        loss = chi @ eq.exchange                                                     # = -d(flow)/dx
+        np.testing.assert_allclose((behind - ahead) / (2 * h), loss, atol=1e-4 * np.abs(loss).max())
+        nodes, weights = np.polynomial.legendre.leggauss(60)
+        average = weights / 2 @ eq.profile(nodes * size / 2, force)[1]
+        np.testing.assert_allclose(average, mean, atol=1e-3 * np.abs(mean).max())
+        np.testing.assert_allclose(mean, eq.grain * force - 2 / size * eq.grain * eq.profile(size / 2, force)[0][0],
+                                   atol=1e-7 * np.abs(mean).max())
+
+
+def test_bounds_on_the_conductivity():
+    """At fixed grains and boundaries, exchange of energy only raises F Lambda F, up to the limit of one common level."""
+    eq = te.PolycrystalModel(SILICON, 1e-7, te.GrainBarrier(0.15, 5e-9)).equation(500, 3e26)
+    lower, middle, upper = (eq.response(x) for x in ("none", "phonons", "full"))
+    stronger = dataclasses.replace(eq, exchange=2 * eq.exchange).response()
+    for force in (np.ones(eq.energy.size), eq.excess, eq.excess ** 2, np.sin(eq.excess / 0.05)):
+        values = [force @ m @ force for m in (lower, middle, stronger, upper)]
+        assert np.all(np.diff(values) > 0)
+    frozen = te.PolycrystalModel(SILICON, 1e-7, te.GrainBarrier(0.15, 5e-9), energy_exchange=False).solve(500, 3e26)
+    assert Q * lower.sum() == pytest.approx(frozen.conductivity)
+    bulk = SILICON.solve(500, 3e26)
+    assert -(upper @ eq.excess).sum() / upper.sum() / 500 == pytest.approx(bulk.seebeck, rel=1e-3)
+    with pytest.raises(ValueError):
+        eq.response("some")
+    with pytest.raises(ValueError):
+        eq.profile(6e-8)
+
+
 def test_temperature_drop_at_the_boundary():
     """Where few electrons pass, the Seebeck coefficients of grain and interface count by their temperature drops."""
     barrier, share = Passes(lambda e: 1e-3 / (1 + np.exp(-(e - 0.2) / 0.03))), 0.3
@@ -194,10 +239,12 @@ def test_phonons_that_exchange_energy():
 
 
 # ---------------------------------------------------------------- an independent solution
-def angles_and_energies(model, size, passed, temperature, density, phonon, cells=80, order=12, per_phonon=6):
+def angles_and_energies(model, size, passed, temperature, density, phonon, cells=80, order=12, per_phonon=6,
+                        frozen=False):
     """Conductivity and Seebeck coefficient from the Boltzmann equation on a grid of positions, directions and energies.
 
-    Nothing is averaged over directions. ``passed`` depends on the energy only.
+    Nothing is averaged over directions. ``passed`` depends on the energy only. With ``frozen``, electrons collide as often but
+    keep their energy. Above 200 nm the result needs more ``cells``: 320 are enough up to 700 nm.
     """
     state = model.state(temperature, density)
     energy = (np.arange(int(1.1 / phonon * per_phonon)) + 0.5) * phonon / per_phonon
@@ -210,6 +257,8 @@ def angles_and_energies(model, size, passed, temperature, density, phonon, cells
     exchange[low + per_phonon, low] = at(rate)[low] * weight[low] / np.maximum(weight[low + per_phonon], 1e-300)
     elastic = at(sum(m.rate(state) for m in model.scattering if not m.exchange(state)))
     total = elastic + exchange.sum(axis=1)
+    if frozen:
+        elastic, exchange = total, np.zeros(exchange.shape)
     x, w = np.polynomial.legendre.leggauss(order)
     x, w = x[order // 2:], w[order // 2:] / 2
     width = np.diff(size * (1 + np.sin(np.pi * (np.linspace(0, 1, cells + 1) - 0.5))) / 2)
@@ -243,7 +292,9 @@ def angles_and_energies(model, size, passed, temperature, density, phonon, cells
 
     def matrix(v):
         v = v.reshape(shape)
-        return (v - fly(v, zero)[0] + (weight[:, None] * v * width).sum() / (weight.sum() * size)).ravel()
+        # a constant may be added to the solution, to each energy on its own if they do not mix; its mean is set to zero
+        mean = (v @ width)[:, None] / size if frozen else (weight @ v @ width) / (weight.sum() * size)
+        return (v - fly(v, zero)[0] + mean).ravel()
 
     force = np.ones(energy.size)
     n = energy.size * cells
@@ -254,13 +305,31 @@ def angles_and_energies(model, size, passed, temperature, density, phonon, cells
     return Q * current.sum(), -(current @ energy / current.sum() - state.fermi_level) / temperature
 
 
+def one_phonon_model(phonon):
+    """A spherical valley with acoustic phonons and one optical phonon, energy in eV."""
+    material = te.Material("test", SPHERE, 12.0, mass_density=2329.0, sound_velocity=9000.0, acoustic_deformation_potential=9.0,
+                           intervalley_phonons=(te.IntervalleyPhonon(1.2e11, phonon / K_B, 1),))
+    return te.TransportModel(material, [te.AcousticPhonons(), te.IntervalleyPhonons()])
+
+
+def smooth_step(height):
+    return lambda e: 0.9 / (1 + np.exp(-(e - height) / 0.02)) + 1e-4
+
+
+def test_exchange_alone_raises_the_conductivity():
+    """Electrons collide as often in both cases. Only whether optical phonons change their energy differs."""
+    phonon, passed = 0.06, smooth_step(0.25)
+    model, where = one_phonon_model(phonon), (500, 3e25)
+    direct = [angles_and_energies(model, 80e-9, passed, *where, phonon, frozen=x)[0] for x in (False, True)]
+    ours = [te.PolycrystalModel(model, 80e-9, Passes(passed), x).solve(*where).conductivity for x in (True, False)]
+    assert direct[0] / direct[1] == pytest.approx(1.21, abs=0.01)
+    assert ours[0] / ours[1] == pytest.approx(direct[0] / direct[1], abs=0.01)
+
+
 @pytest.mark.parametrize("size", [5e-9, 20e-9, 80e-9])
 def test_against_a_solution_with_angles(size):
     phonon = 0.06
-    material = te.Material("test", SPHERE, 12.0, mass_density=2329.0, sound_velocity=9000.0, acoustic_deformation_potential=9.0,
-                           intervalley_phonons=(te.IntervalleyPhonon(1.2e11, phonon / K_B, 1),))
-    model = te.TransportModel(material, [te.AcousticPhonons(), te.IntervalleyPhonons()])
-    passed = lambda e: 0.9 / (1 + np.exp(-(e - 0.15) / 0.02)) + 1e-4
+    model, passed = one_phonon_model(phonon), smooth_step(0.15)
     r = te.PolycrystalModel(model, size, Passes(passed)).solve(500, 3e25)
     sigma, seebeck = angles_and_energies(model, size, passed, 500, 3e25, phonon)
     assert r.conductivity == pytest.approx(sigma, rel=0.04)

@@ -18,7 +18,7 @@ without barriers. [`examples/grain_boundary_maps.py`](https://github.com/ariahos
 
 ![Share of electrons that pass a barrier, conductivity of grain and boundaries against energy, and map of the energies that phonons connect](images/grain_parts.png)
 
-*Left: barriers of 5 nm; on the dotted line, the energy equals the height. Middle: $G$ and $KL$ for three distances $L$. Right: how strongly phonons connect two energies.*
+Left: barriers of 5 nm; on the dotted line, the energy equals the height. Middle: $G$ and $KL$ for three distances $L$. Right: how strongly phonons connect two energies.
 
 **The grain.** At each energy $E$ above the band edge, electrons diffuse through the grain with
 

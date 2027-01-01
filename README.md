@@ -186,7 +186,7 @@ checklist to go through before you publish.
 | Electrons and holes | `TwoBandModel`, `two_band_silicon` | charge neutrality at a given doping, bipolar heat, a separate barrier for each carrier |
 | Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
 | Grain boundaries as weak scatterers | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
-| [Barriers at grain boundaries](docs/grain_boundaries.md) | `PolycrystalModel`, `GrainBarrier` | grains and barriers in series: tunnelling, trapped charge, partly covered boundaries, and electrons that exchange energy with phonons in between |
+| [Barriers at grain boundaries](docs/grain_boundaries.md) | `PolycrystalModel`, `GrainBarrier`, `GrainLayer` | grains and barriers in series: tunnelling, trapped charge, thin layers with a barrier from Poisson's equation, partly covered boundaries, and electrons that exchange energy with phonons in between |
 | Lattice thermal conductivity | `PorousLattice`, `silicon_phonons`, `silicon_germanium_phonons` | first-principles phonons, scattered by dopants, free carriers and grains; closed formula or random walk around pores and through films |
 | Closely packed pores | `PorousLattice.transport`, `method="walk"` | electrons and phonons followed through the same square, hexagonal or fcc array, with ellipsoidal valleys for the electrons and an optional dead layer under the walls |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
@@ -925,7 +925,8 @@ A boundary with a barrier is not a weak scatterer: every electron has to cross i
 **What passes.** The wave equation gives the probability $\mathcal T$ to pass, over the barrier or through it. Only the energy of the motion across the boundary counts, with
 the mass that the valley has in that direction. $\bar{\mathcal T}(E)$ is the average over all directions of flight and all orientations of the boundary.
 `GrainBarrier` takes a height and a width, or the density $N_t$ of charge trapped at the boundary, which bends the bands up by $e^2N_t^2/8\varepsilon N_D$
-over a width of $N_t/N_D$. With `coverage`, the barrier covers only a part of the boundary.
+over a width of $N_t/N_D$. With `coverage`, the barrier covers only a part of the boundary. `GrainLayer` needs neither height nor width: it takes a thin layer between the grains, for example 5 nm without dopants, and
+[calculates its barrier](docs/grain_boundaries.md#a-barrier-from-poissons-equation) from Poisson's equation at each doping and temperature.
 
 **What a boundary conducts.** This is the Landauer formula for an interface at each energy:
 
@@ -980,6 +981,10 @@ polycrystal.equation(300, 2.4e26).response("none")                              
 
 charged = te.GrainBarrier.from_traps(trap_density=3e17, doping=1e26, dielectric_constant=11.7, coverage=0.8)
 te.PolycrystalModel(crystal, 20e-9, charged).solve(300, 1e26).seebeck
+
+undoped = te.GrainLayer(5e-9, scattering=[te.AcousticPhonons(), te.IntervalleyPhonons()])          # silicon without dopants between the grains
+undoped.bands(crystal.state(500, 3e26)).height                                                     # 0.18 eV, from Poisson's equation
+te.PolycrystalModel(crystal, 100e-9, undoped).solve(500, 3e26).power_factor
 ```
 
 - **No fit for silicon films.** With the barrier that Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981), found for other films, the model gives a mobility of 40 cm²/Vs for

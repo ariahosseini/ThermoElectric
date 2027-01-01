@@ -71,6 +71,57 @@ def test_trapped_carriers_and_acceptors_raise_the_barrier():
     assert acceptors > plain + 0.05
 
 
+# ---------------------------------------------------------------- flat layers
+def charge(temperature, density, low, high, doping, offset=0.0):
+    """Integral of doping - n over the band edge from ``low`` to ``high``: eps / 2e times the change of its squared slope."""
+    level = te.fermi_level(SI.band, density, temperature)
+    x, w = np.polynomial.legendre.leggauss(40)
+    v = low + (high - low) * (x + 1) / 2
+    n = np.array([te.carrier_density(SI.band, level - y - offset, temperature) for y in v])
+    return (high - low) / 2 * w @ (doping - n)
+
+
+@pytest.mark.parametrize("temperature, density, thickness, offset", [(500, 3e26, 5e-9, 0.0), (300, 1e26, 8e-9, 0.0),
+                                                                     (800, 3e26, 3e-9, 0.15)])
+def test_layer_against_the_first_integral(temperature, density, thickness, offset):
+    """Multiplied by its slope, Poisson's equation can be integrated once. The thickness then follows from the height."""
+    b = te.align_layer(thickness, offset, SI, SI, temperature, density)
+    top, where = b.height - offset, (temperature, density)
+    outside, inside = charge(*where, 0, b.rim, density), -charge(*where, b.rim, top, 0.0, offset)
+    assert outside == pytest.approx(inside, rel=1e-3)                                   # one slope at the interface
+    # thickness / 2 = integral of dV / slope; with V = top - s^2 nothing diverges at the top
+    x, w = np.polynomial.legendre.leggauss(40)
+    s = np.sqrt(top - b.rim) * (x + 1) / 2
+    eps = SI.dielectric_constant * te.constants.EPS_0 / te.constants.Q
+    slope = np.array([np.sqrt(-2 / eps * charge(*where, top - y ** 2, top, 0.0, offset)) for y in s])
+    assert np.sqrt(top - b.rim) * (w @ (2 * s / slope)) == pytest.approx(thickness, rel=2e-3)
+
+
+@pytest.mark.parametrize("density", [1e25, 3e26])
+def test_trapped_carriers_against_the_first_integral(density):
+    """The field of half the trapped charge points into each grain. Full depletion would leave out the electrons in ``charge``."""
+    b, trapped = te.align_layer(0, 0.0, SI, SI, 500, density, interface_carriers=1e17), 1e17
+    full = te.constants.Q * trapped ** 2 / (8 * SI.dielectric_constant * te.constants.EPS_0)
+    assert charge(500, density, 0, b.height, density) == pytest.approx(full, rel=1e-3)
+    assert b.height > te.trap_barrier(trapped, density, SI.dielectric_constant)
+
+
+def test_shape_of_a_layer():
+    flat_bands = te.align_layer(5e-9, 0.0, SI, SI, 500, 3e26, layer_doping=3e26)
+    assert flat_bands.height == pytest.approx(0, abs=1e-6)
+    b = te.align_layer(5e-9, 0.15, SI, SI, 500, 3e26)
+    assert b.at(0) == pytest.approx(b.height, abs=1e-5)
+    np.testing.assert_allclose(b.at([-1e-9, 2.4e-9]), b.at([1e-9, -2.4e-9]))
+    assert b.at(2.499e-9) - b.at(2.501e-9) == pytest.approx(0.15, abs=2e-3)
+    assert b.width == pytest.approx(5e-9)                                               # cut off by the step at the faces
+    rounded = te.align_layer(5e-9, 0.0, SI, SI, 500, 3e26)
+    assert rounded.at(rounded.width / 2) == pytest.approx(rounded.height / 2, abs=1e-4)
+    wide = te.align_layer(0, 0.0, SI, SI, 500, 1e25, interface_carriers=1e17)
+    assert wide.at(wide.width / 2) == pytest.approx(wide.height / 2, abs=1e-4)
+    with pytest.raises(ValueError):
+        te.align_layer(-1e-9, 0.0, SI, SI, 500, 3e26)
+
+
 # ---------------------------------------------------------------- scattering by a potential that depends on r
 @pytest.mark.parametrize("v", [6.0, -6.0, 60.0])
 def test_constant_profile_is_the_step_barrier(v):

@@ -3,9 +3,9 @@
 This page looks inside `PolycrystalModel`: what the equation means, how it is solved, what happens between two barriers, and how the result depends on spacing, doping, barrier and
 temperature. The [theory section](theory.md#barriers-at-grain-boundaries) has the short version.
 
-Unless stated otherwise, the plots are for n-type silicon with 3 × 10²⁰ electrons per cm³ at 500 K and barriers of 0.15 eV, 5 nm wide. "Relative to a crystal" means the same silicon
-without barriers. [`examples/grain_boundary_maps.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_maps.py) draws all of them, and
-[`examples/grain_boundary_checks.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_checks.py) runs the tests at the end.
+Unless stated otherwise, the plots are for n-type silicon with 3 × 10²⁰ electrons per cm³ at 500 K and flat barriers of 0.15 eV, 5 nm wide. [Further down](#a-barrier-from-poissons-equation), the barrier is calculated:
+a layer of 5 nm without dopants gives a barrier of this size. "Relative to a crystal" means the same silicon without barriers. [`examples/grain_boundary_maps.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_maps.py) draws them, and
+[`examples/grain_boundary_checks.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_checks.py) runs the tests at the end. [`examples/grain_layers.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_layers.py) draws the plots for the calculated barriers.
 
 **The main results**
 
@@ -13,6 +13,7 @@ without barriers. [`examples/grain_boundary_maps.py`](https://github.com/ariahos
 - The same exchange of energy brings back part of the conductivity that the barriers took away. It can only raise the conductivity, never lower it.
 - A model without exchange therefore errs twice: its Seebeck coefficient is too high and its conductivity too low. The power factor comes out too high in most of the cases below.
 - With exchange, no combination of spacing and doping on this page beats the best crystal without barriers.
+- Height and width need not be guessed. For a thin layer between the grains, Poisson's equation gives both at every doping and temperature.
 
 ## The three ingredients
 
@@ -183,6 +184,60 @@ Higher barriers cost more conductivity than they bring in the Seebeck coefficien
 **The relaxation length** is $\lambda^2=u^{\mathsf T}Gu/u^{\mathsf T}Mu$ with $u=E-\langle E\rangle$, the energy counted from its mean in the current of the crystal. `energy_relaxation_length` returns it. In silicon between 200 and 1200 K and
 from 10¹⁸ to 10²¹ cm⁻³ it lies between 10 and 27 nm, and it falls with doping. At a fixed barrier, heating makes the loss at small distances larger. Only near 300 K and 30 nm does this barrier bring a small gain.
 
+## A barrier from Poisson's equation
+
+`GrainBarrier` takes the height and the width as input. `GrainLayer` calculates them for a thin layer between two grains, such as undoped or amorphous silicon.
+
+**Why a layer without dopants is a barrier.** Electrons from the doped grains spill into the layer. Their charge raises the band edge there until no more come. With one Fermi level $E_f$ everywhere, the band edge $E_c$ follows
+from
+
+$$
+\frac{d}{dz}\left(\varepsilon\frac{dE_c}{dz}\right)=e^2\left[N_D(z)-n(z)\right],\qquad n(z)=\int_0^\infty\frac{D(E')\thinspace dE'}{1+\exp\left[(E'+E_c(z)-E_f)/k_BT\right]}
+$$
+
+where $z$ is the distance from the middle of the layer, $n$ the electron density and $\varepsilon$ the permittivity. The dopants $N_D$ are missing in the layer. Far away in the grains they balance the electrons, and $E_c=0$.
+If the layer is another material, $E_c$ also jumps by the band offset at both faces.
+
+![Band edge across an undoped layer, height of the barrier against the thickness of the layer, and against doping for a layer and for trapped charge](images/grain_layer_bands.png)
+
+| Layer without dopants | Height at 1, 3 and 5 × 10²⁰ cm⁻³, 500 K | Height at 300 and 800 K, 3 × 10²⁰ cm⁻³ | Width at half height |
+|---|---|---|---|
+| silicon, 3 nm | 0.085, 0.145, 0.189 eV | 0.127, 0.173 eV | 2.9 nm |
+| **silicon, 5 nm** | 0.115, **0.183**, 0.232 eV | 0.155, 0.226 eV | 4.7 nm |
+| silicon, 8 nm | 0.146, 0.220, 0.271 eV | 0.180, 0.280 eV | 7.3 nm |
+| offset 0.15 eV, 2 nm | 0.158, 0.178, 0.204 eV | 0.164, 0.200 eV | 2.0 nm |
+| offset 0.15 eV, 3 nm | 0.162, 0.192, 0.224 eV | 0.171, 0.223 eV | 3.0 nm |
+| offset 0.15 eV, 5 nm | 0.173, 0.215, 0.254 eV | 0.184, 0.261 eV | 5.0 nm |
+
+- **More doping makes these barriers higher,** because more electrons spill into the layer. An offset of 0.15 eV was measured between crystalline and hydrogenated amorphous silicon.
+- **The layer of 5 nm has a mean height of 0.15 eV,** which is the flat barrier of the maps above.
+- **Trapped charge does the opposite.** At 3 × 10²⁰ cm⁻³, 10¹³ trapped electrons per cm² leave only 0.04 eV. The textbook formula $e^2N_t^2/8\varepsilon N_D$ assumes that they empty their surroundings completely and gives 0.006 eV.
+  `GrainLayer(0, interface_carriers=1e17)` solves this case, too.
+- **A layer with the doping and the bands of the grains is no barrier.** Dopants that diffuse into the layer lower it.
+
+```python
+crystal = te.bulk_silicon_model()
+layer = te.GrainLayer(5e-9, scattering=[te.AcousticPhonons(), te.IntervalleyPhonons()])       # no dopants to collide with in the layer
+bands = layer.bands(crystal.state(500, 3e26))                                                  # bands.height, bands.width, bands.at(z)
+te.PolycrystalModel(crystal, 100e-9, layer).solve([300, 500, 800], 3e26).power_factor          # a new barrier at each temperature
+```
+
+![Power factor and conductivity against the distance between undoped layers, and best power factor against doping without and with a band offset](images/grain_layer_power.png)
+
+Undoped layers of 5 nm, relative to a crystal with 3 × 10²⁰ cm⁻³ at 500 K:
+
+| Distance | σ: exchange (none, full) | S: exchange (none, full) |
+|---|---|---|
+| 20 nm | 0.20 (0.19, 0.27) | 2.13 (2.36, 1) |
+| 100 nm | 0.53 (0.40, 0.65) | 1.31 (1.96, 1) |
+| 1000 nm | 0.92 (0.72, 0.95) | 1.03 (1.43, 1) |
+
+- **At 3 × 10²⁰ cm⁻³ the power factor is 3 to 16 % lower** than that of the crystal at every distance from 15 nm to 1 µm. Without exchange it would be up to 58 % higher.
+- **At heavier doping a gain is left:** 6 % at 4 × 10²⁰ and 19 % at 5 × 10²⁰ cm⁻³, 26 to 29 nm apart. Without exchange it would be 89 % and 123 %. Layers with an offset of 0.15 eV do not reach the crystal at any doping shown.
+- **The best crystal still wins.** The six layers of the table were compared at 300, 500 and 800 K, and at 500 K with twice as many collisions with impurities, each for 13 dopings from 3 × 10¹⁹ to 5 × 10²⁰ cm⁻³ and distances from 15 nm to 1 µm.
+  With exchange, none of these 24 cases beats the best crystal. Without it, 13 seem to, by up to 73 %.
+- **The details of the layer matter less.** If electrons met as many dopants in the layer as in the grains, σ at 100 nm would be 0.50 instead of 0.53, with the same Seebeck coefficient.
+
 ## How much the choices matter
 
 The first three columns hold for 100 nm and 3 × 10²⁰ cm⁻³ and are relative to the crystal in the same row. The last one compares the best power factor over nine dopings (3 × 10¹⁹ to 5 × 10²⁰ cm⁻³) and twelve distances (15 nm to 1 µm) with that of the
@@ -224,14 +279,19 @@ The Seebeck coefficient shows clearly that electrons exchange energy. The conduc
 **The Boltzmann equation.** The right panel isolates the effect on the conductivity. The Boltzmann equation is solved over position, direction and energy for a simple band (0.3 electron masses, 60 meV phonons, 3 × 10¹⁹ cm⁻³, 500 K). Electrons collide equally
 often in both cases, and only whether optical phonons change their energy is switched. The conductivity rises by 1 to 125 %, and the equation gives the same within about one percentage point.
 
+**Poisson's equation.** Multiplied by its slope, it can be integrated once, which ties the height of a barrier to the thickness of the layer or to the trapped charge. The calculated barriers fulfil this within 0.2 %. For
+electrons that collide inside them, the interface conducts within 6 % of the wave equation.
+
 **Measured films.** For polycrystalline silicon see the [validation](validation.md#polycrystalline-silicon).
 
 ## What is left out
 
 - Grains are equal and in series, and electrons arrive at a boundary from random directions.
 - Electrons do not exchange energy inside the barrier itself.
-- Collisions between electrons, phonon drag and quantum states that span several barriers are missing.
-- Charge trapped at a boundary makes only small barriers at such doping ([Bachmann et al., 2012](https://doi.org/10.1103/PhysRevB.86.115320)). The barriers on this page stand for thin layers of another phase.
+- Collisions between electrons, phonon drag and quantum states that span several barriers are missing. If collisions between electrons were infinitely fast and changed neither $G$ nor $K$, the conductivity and the Seebeck coefficient
+  with undoped layers of 5 nm would change by less than 4 %.
+- Charge trapped at a boundary makes only small barriers at such doping ([Bachmann et al., 2012](https://doi.org/10.1103/PhysRevB.86.115320)). The flat barriers on this page stand for thin layers without dopants or of another phase.
+- Calculated barriers have sharp faces. Electrons count by the local band edge, as in a uniform crystal, and the layer has the density of states and the scattering by phonons of the grains, unless you pass your own.
 
 More in [limits](limits.md).
 
@@ -241,5 +301,7 @@ More in [limits](limits.md).
 - Conductance of a boundary: R. Landauer, [Philos. Mag. 21, 863 (1970)](https://doi.org/10.1080/14786437008238472); U. Sivan & Y. Imry, [Phys. Rev. B 33, 551 (1986)](https://doi.org/10.1103/PhysRevB.33.551);
   A. Popescu & P. M. Haney, [J. Appl. Phys. 115, 123701 (2014)](https://doi.org/10.1063/1.4869259).
 - Resistive surfaces without exchange: Yu. G. Gurevich et al., [Semiconductors 27, 566 (1993)](https://arxiv.org/abs/cond-mat/9706178).
+- Trapped charge at grain boundaries: J. Y. W. Seto, [J. Appl. Phys. 46, 5247 (1975)](https://doi.org/10.1063/1.321593). Band offset of amorphous silicon, 0.15 ± 0.04 eV: J. P. Kleider et al.,
+  [Appl. Phys. Lett. 92, 162101 (2008)](https://doi.org/10.1063/1.2907695).
 - Minimum principles for the Boltzmann equation: J. M. Ziman, [Can. J. Phys. 34, 1256 (1956)](https://doi.org/10.1139/p56-139); D. Benin, [Phys. Rev. B 1, 2777 (1970)](https://doi.org/10.1103/PhysRevB.1.2777).
 - The same kind of equation for spin-up and spin-down electrons in magnetic layers: T. Valet & A. Fert, [Phys. Rev. B 48, 7099 (1993)](https://doi.org/10.1103/PhysRevB.48.7099).

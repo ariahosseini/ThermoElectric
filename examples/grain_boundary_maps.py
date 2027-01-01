@@ -34,7 +34,7 @@ def coefficients(response, excess, temperature):
 
 
 def smooth(values):
-    """Mean over neighbouring energies. Simpson weights alternate, which would show as stripes."""
+    """Mean over neighbouring energies, which evens out phonons that end between two points of the grid."""
     wide = np.concatenate([values[..., :1], values, values[..., -1:]], axis=-1)
     return wide[..., :-2] / 4 + wide[..., 1:-1] / 2 + wide[..., 2:] / 4
 

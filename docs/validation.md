@@ -176,7 +176,7 @@ The table gives rms differences for heating, with the calculated barrier (offset
 
 | Distance between barriers | Mean free path 2.5 nm: σ, S | Impurity rate × 3.4: σ, S |
 |---|---|---|
-| 30 nm | 27 %, 2 % | 26 %, 13 % |
+| 30 nm | 26 %, 2 % | 26 %, 12 % |
 | 88 nm, the size of the crystallites | 8 %, 17 % | 11 %, 5 % |
 | 480 nm, closed layers that use up 5 % of the volume | 29 %, 24 % | 31 %, 10 % |
 
@@ -424,7 +424,8 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Soft optical phonons | closed form for a round valley, within 0.1 %; 4 × 4 matrices of the two-band model in elongated valleys, within 0.5 % |
 | Piezoelectric phonons | formula and constants of Wolfe et al. (1970), within 0.1 %; direct integration over angles with screening |
 | Phonons scattered by carriers and dopants | closed form for a spherical parabolic valley (Ziman); sum over electron states in the six ellipsoidal valleys; Rayleigh limit for point defects |
-| Barriers at grain boundaries | textbook formula for a flat barrier; classical limit of a wide one; Landauer prefactor 4/3 of [arXiv:0908.2252](https://arxiv.org/abs/0908.2252); ideal filtering without exchange of energy; one resistance per boundary in wide grains; the Boltzmann equation solved for all positions, directions and energies, within 4 % (conductivity) and 2 % (Seebeck) |
+| Barriers at grain boundaries | textbook formula for a flat barrier; classical limit of a wide one; Landauer prefactor 4/3 of [arXiv:0908.2252](https://arxiv.org/abs/0908.2252); ideal filtering without exchange of energy; the energy that phonons carry away at each energy; a grid of energies on which no phonon falls between two points, within 0.1 %; one resistance per boundary in wide grains; the Boltzmann equation solved for all positions, directions and energies, within 4 % (conductivity) and 2 % (Seebeck) |
+| `PolycrystalModel.lifetimes` | the closed formula without exchange; conductivity and Seebeck coefficient of the full equation; the direct solution of the Boltzmann equation with exchange, within 14 % while the lifetime changes by more than a factor of 100 |
 | `GrainLayer`, `align_layer` | first integral of Poisson's equation, within 0.2 %; full depletion for light doping; a rectangular barrier where few electrons bend the bands; no barrier in a layer like the grains; the wave equation with collisions in the calculated barrier, within 6 % |
 | Closely packed pores | Fourier's law on a grid; porosity at which pores touch; two independent random walks; Fuchs–Sondheimer solution for films up to 100 thicknesses of mean free path; electrons in ellipsoidal valleys against the rates of `OrientedInclusions`; electrons between large pores against measured films ([arXiv:2010.01232](https://arxiv.org/abs/2010.01232)) |
 | Lattice conductivity with pores | Fourier's law for large pores (exact strength of a square and a triangle); first correction by far walls, integrated over directions; random walk against the Fuchs–Sondheimer solution for films; the comparisons above |

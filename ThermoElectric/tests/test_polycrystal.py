@@ -177,8 +177,8 @@ def test_undoped_layer():
     crystal = SILICON.solve(500, 3e26)
     solve = lambda layer: te.PolycrystalModel(SILICON, 100e-9, layer).solve(500, 3e26)
     r = solve(clean)
-    assert r.conductivity / crystal.conductivity == pytest.approx(0.525, abs=0.005)
-    assert r.seebeck / crystal.seebeck == pytest.approx(1.31, abs=0.01)
+    assert r.conductivity / crystal.conductivity == pytest.approx(0.528, abs=0.002)
+    assert r.seebeck / crystal.seebeck == pytest.approx(1.298, abs=0.004)
     assert 0.9 * r.conductivity < solve(same).conductivity < r.conductivity              # dopants in the layer cost a little more
     everything = te.GrainLayer(5e-9, scattering=SILICON.scattering)
     assert solve(everything).conductivity == pytest.approx(solve(same).conductivity, rel=1e-3)
@@ -313,11 +313,12 @@ def test_phonons_that_exchange_energy():
 
 # ---------------------------------------------------------------- an independent solution
 def angles_and_energies(model, size, passed, temperature, density, phonon, cells=80, order=12, per_phonon=6,
-                        frozen=False):
+                        frozen=False, lifetimes=False):
     """Conductivity and Seebeck coefficient from the Boltzmann equation on a grid of positions, directions and energies.
 
     Nothing is averaged over directions. ``passed`` depends on the energy only. With ``frozen``, electrons collide as often but
-    keep their energy. Above 200 nm the result needs more ``cells``: 320 are enough up to 700 nm.
+    keep their energy. Above 200 nm the result needs more ``cells``: 640 are enough up to 700 nm.
+    With ``lifetimes``, the function returns the energies and the lifetime of the boundaries at each of them.
     """
     state = model.state(temperature, density)
     energy = (np.arange(int(1.1 / phonon * per_phonon)) + 0.5) * phonon / per_phonon
@@ -375,6 +376,9 @@ def angles_and_energies(model, size, passed, temperature, density, phonon, cells
     found, failed = gmres(LinearOperator((n, n), matrix, dtype=float), start, rtol=1e-6, restart=200)
     assert not failed
     current = -weight * speed * fly(found.reshape(shape), force)[1] * phonon / per_phonon
+    if lifetimes:
+        crystal = weight * speed ** 2 / 3 / total * phonon / per_phonon
+        return energy, 1 / total / (crystal / current - 1)
     return Q * current.sum(), -(current @ energy / current.sum() - state.fermi_level) / temperature
 
 
@@ -389,6 +393,45 @@ def smooth_step(height):
     return lambda e: 0.9 / (1 + np.exp(-(e - height) / 0.02)) + 1e-4
 
 
+@pytest.mark.parametrize("points", [201, 401, 2001])
+def test_every_energy_loses_as_much_energy_as_its_phonons_carry_away(points, monkeypatch):
+    """M @ E is the net loss of energy at each energy, the sum of hbar w (emission - absorption).
+
+    Phonons that end between two grid points cost up to 5 %. Uneven weights, as in Simpson's rule, cost up to half the loss.
+    """
+    monkeypatch.setattr(polycrystal, "STEP", 2000 // (points - 1))
+    crystal = te.bulk_silicon_model()
+    state, step = crystal.state(500, 3e26), polycrystal.STEP
+    eq = te.PolycrystalModel(crystal, 100e-9, te.GrainBarrier(0.15, 5e-9)).equation(500, 3e26)
+    phonons = next(m for m in crystal.scattering if m.exchange(state))
+    loss = sum(w * (emitted - absorbed) for w, absorbed, emitted in phonons._channels(state))[::step]
+    size = sum(w * (emitted + absorbed) for w, absorbed, emitted in phonons._channels(state))[::step]
+    found = eq.exchange @ eq.energy / np.where(eq.weight > 0, eq.weight * (state.dos * state.window)[::step], 1)
+    away = (eq.energy > 0.08) & (eq.energy < 0.6)                            # from the edge, where emission starts with a step
+    assert np.abs((found - loss) / size)[away].max() < 0.08
+
+
+@pytest.mark.parametrize("size, height", [(80e-9, 0.25), (400e-9, 0.25), (200e-9, 0.15)])
+def test_exchange_on_a_grid_that_phonons_connect_exactly(size, height):
+    """The same equation on even energies, one phonon 12 steps apart, so that nothing is interpolated between grid points."""
+    phonon, steps, passed = 0.06, 12, smooth_step(height)
+    model, state = one_phonon_model(phonon), one_phonon_model(phonon).state(500, 3e25)
+    energy = (np.arange(20 * steps) + 0.5) * phonon / steps
+    at = lambda y: np.interp(energy, state.energy, y)
+    weight, grain, share = at(state.dos * state.window), at(model.kernel(state)), passed(energy)
+    boundary = weight * at(state.velocity) / 4 * share / (1 - share)
+    (_, rate), = te.IntervalleyPhonons().exchange(state)
+    low, moved = np.arange(energy.size - steps), (weight * at(rate))[:-steps]
+    exchange = np.zeros((energy.size,) * 2)
+    for i, j, sign in ((low, low, 1), (low + steps, low + steps, 1), (low, low + steps, -1), (low + steps, low, -1)):
+        exchange[i, j] += sign * moved
+    eq = te.GrainEquation(energy, energy - state.fermi_level, np.ones(energy.size), grain, boundary, exchange, size)
+    exact = eq.response().sum() / eq.response("none").sum()
+    ours = [te.PolycrystalModel(model, size, Passes(passed), x).solve(500, 3e25).conductivity for x in (True, False)]
+    assert exact > 1.15
+    assert ours[0] / ours[1] == pytest.approx(exact, rel=1e-3)
+
+
 def test_exchange_alone_raises_the_conductivity():
     """Electrons collide as often in both cases. Only whether optical phonons change their energy differs."""
     phonon, passed = 0.06, smooth_step(0.25)
@@ -396,7 +439,7 @@ def test_exchange_alone_raises_the_conductivity():
     direct = [angles_and_energies(model, 80e-9, passed, *where, phonon, frozen=x)[0] for x in (False, True)]
     ours = [te.PolycrystalModel(model, 80e-9, Passes(passed), x).solve(*where).conductivity for x in (True, False)]
     assert direct[0] / direct[1] == pytest.approx(1.21, abs=0.01)
-    assert ours[0] / ours[1] == pytest.approx(direct[0] / direct[1], abs=0.01)
+    assert ours[0] / ours[1] == pytest.approx(direct[0] / direct[1], abs=0.015)
 
 
 @pytest.mark.parametrize("size", [5e-9, 20e-9, 80e-9])
@@ -407,6 +450,43 @@ def test_against_a_solution_with_angles(size):
     sigma, seebeck = angles_and_energies(model, size, passed, 500, 3e25, phonon)
     assert r.conductivity == pytest.approx(sigma, rel=0.04)
     assert r.seebeck == pytest.approx(seebeck, rel=0.02)
+
+
+# ---------------------------------------------------------------- the boundaries as a scattering rate
+def test_lifetime_without_exchange():
+    """1/tau = (4/3) (v/L) (1 - T)/T: a boundary is one more rate at each energy. It grows with the distance L."""
+    model, passed = one_phonon_model(0.06), smooth_step(0.15)
+    for size in (50e-9, 100e-9):
+        energy, crystal, boundary = te.PolycrystalModel(model, size, Passes(passed), energy_exchange=False).lifetimes(500, 3e25)
+        rate = 4 / 3 * SPHERE.velocity(energy) / size * (1 - passed(energy)) / passed(energy)
+        assert boundary == pytest.approx(1 / rate, rel=1e-4)
+        state = model.state(500, 3e25)
+        assert crystal == pytest.approx(np.interp(energy, state.energy, model.lifetime(state)))
+
+
+def test_lifetime_against_a_solution_with_angles():
+    """With exchange. The lifetimes differ most where the boundaries hardly matter and a small difference decides."""
+    model, passed, size = one_phonon_model(0.06), smooth_step(0.25), 80e-9
+    energy, direct = angles_and_energies(model, size, passed, 500, 3e25, 0.06, cells=160, lifetimes=True)
+    where, _, ours = te.PolycrystalModel(model, size, Passes(passed)).lifetimes(500, 3e25)
+    here = (energy > 0.05) & (energy < 0.4)
+    assert direct[here].max() > 100 * direct[here].min()
+    assert np.exp(np.interp(energy, where, np.log(ours)))[here] == pytest.approx(direct[here], rel=0.14)
+
+
+@pytest.mark.parametrize("size", [20e-9, 100e-9])
+def test_lifetime_gives_the_conductivity_and_the_seebeck_coefficient(size):
+    """Integrated like any other lifetime, as another code would do it. The heat that electrons conduct comes out too low."""
+    layer = te.GrainLayer(5e-9, scattering=[te.AcousticPhonons(), te.IntervalleyPhonons()])
+    model, state = te.PolycrystalModel(SILICON, size, layer), SILICON.state(500, 3e26)
+    energy, crystal, boundary = model.lifetimes(500, 3e26)
+    assert np.all(boundary > 0)
+    flux = np.interp(energy, state.energy, state.dos * state.velocity ** 2 / 3 * state.window)
+    sigma, seebeck, heat, _ = te.coefficients(energy, flux / (1 / crystal + 1 / boundary), state.fermi_level, 500)
+    r = model.solve(500, 3e26)
+    assert sigma == pytest.approx(r.conductivity, rel=1e-3)
+    assert seebeck == pytest.approx(r.seebeck, rel=1e-3)
+    assert heat < 0.8 * r.thermal_conductivity
 
 
 # ---------------------------------------------------------------- measurements

@@ -5,7 +5,7 @@ temperature. The [theory section](theory.md#barriers-at-grain-boundaries) has th
 
 Unless stated otherwise, the plots are for n-type silicon with 3 × 10²⁰ electrons per cm³ at 500 K and flat barriers of 0.15 eV, 5 nm wide. [Further down](#a-barrier-from-poissons-equation), the barrier is calculated:
 a layer of 5 nm without dopants gives a barrier of this size. "Relative to a crystal" means the same silicon without barriers. [`examples/grain_boundary_maps.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_maps.py) draws them, and
-[`examples/grain_boundary_checks.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_checks.py) runs the tests at the end. [`examples/grain_layers.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_layers.py) draws the plots for the calculated barriers.
+[`examples/grain_boundary_checks.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_checks.py) runs the tests at the end. [`examples/grain_layers.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_layers.py) draws the plots for the calculated barriers and the lifetimes.
 
 **The main results**
 
@@ -13,6 +13,7 @@ a layer of 5 nm without dopants gives a barrier of this size. "Relative to a cry
 - The same exchange of energy brings back part of the conductivity that the barriers took away. It can only raise the conductivity, never lower it.
 - A model without exchange therefore errs twice: its Seebeck coefficient is too high and its conductivity too low. The power factor comes out too high in most of the cases below.
 - With exchange, no combination of spacing and doping on this page beats the best crystal without barriers.
+- The boundary can be written as a lifetime at each energy for use in other codes. It gives the right conductivity and Seebeck coefficient, but not the heat that electrons conduct.
 - Height and width need not be guessed. For a thin layer between the grains, Poisson's equation gives both at every doping and temperature.
 
 ## The three ingredients
@@ -112,7 +113,7 @@ wider = dataclasses.replace(eq, size=300e-9).response()                # other s
 *Left and middle: current at each energy through two grains of 100 nm. Orange: the barriers. Right: mean energy of the electrons that carry the current.*
 
 If electrons keep their energy, the current flows at the same energies everywhere, and slow electrons stay blocked also in the middle of the grain. With exchange, the current rises above the barrier in
-front of it and sinks back behind it. In the middle of a 100 nm grain it carries 58 meV, close to the 55 meV of the crystal, and at the barrier 116 meV. Barriers 20 nm apart
+front of it and sinks back behind it. In the middle of a 100 nm grain it carries 57 meV, close to the 55 meV of the crystal, and at the barrier 116 meV. Barriers 20 nm apart
 leave no room for this: the energy stays above 100 meV all the way. The Seebeck coefficient is this mean energy, averaged along the way and divided by $eT$.
 
 ![Surfaces of the current and of the departure from equilibrium over energy and position](images/grain_flow_3d.png)
@@ -150,8 +151,8 @@ With $F=1$ this means $\sigma_\text{none}\le\sigma\le\sigma_\text{full}$ for the
 
 | Distance | σ: exchange (none, full) | S: exchange (none, full) |
 |---|---|---|
-| 20 nm | 0.23 (0.22, 0.29) | 1.97 (2.17, 1) |
-| 100 nm | 0.58 (0.45, 0.67) | 1.26 (1.82, 1) |
+| 20 nm | 0.23 (0.22, 0.29) | 1.96 (2.17, 1) |
+| 100 nm | 0.58 (0.45, 0.67) | 1.25 (1.82, 1) |
 | 1000 nm | 0.93 (0.77, 0.95) | 1.03 (1.34, 1) |
 
 Close barriers follow the limit without exchange, distant ones that of full equilibration. The conductivity at 1 µm is still 21 % above the value without exchange, although the grain is 90 times longer than the relaxation
@@ -163,10 +164,10 @@ length. Adding resistances at each energy is therefore wrong even for large grai
 
 *Top: power factor relative to a crystal of the same doping. Blue is a gain, red a loss. Bottom left: how much exchange raises the conductivity. Bottom right: absolute values at the best distance between 15 nm and 1 µm.*
 
-- **The gain shrinks and moves.** Without exchange, barriers about 100 nm apart raise the power factor by 71 % at 4 × 10²⁰ cm⁻³ and by 79 % at 5 × 10²⁰ cm⁻³. With exchange, 13 % and 28 % are left, and the barriers have to be 23 to 27 nm apart,
+- **The gain shrinks and moves.** Without exchange, barriers about 100 nm apart raise the power factor by 71 % at 4 × 10²⁰ cm⁻³ and by 79 % at 5 × 10²⁰ cm⁻³. With exchange, 12 % and 27 % are left, and the barriers have to be 22 to 26 nm apart,
   about two relaxation lengths.
 - **At 3 × 10²⁰ cm⁻³ and below, the gain is gone** for this barrier.
-- **The conductivity gains most at light doping,** up to 72 %, where nearly all electrons are slower than the barrier and depend on phonons to cross it.
+- **The conductivity gains most at light doping,** up to 73 %, where nearly all electrons are slower than the barrier and depend on phonons to cross it.
 - **The crystal wins overall.** Its power factor is highest near 7 × 10¹⁹ cm⁻³, at 4.9 mW/(m K²). Barriers reach 5.3 without exchange, but only 4.2 with it.
 
 ![Surfaces of the power factor over spacing and doping without and with exchange](images/grain_power_3d.png)
@@ -229,14 +230,48 @@ Undoped layers of 5 nm, relative to a crystal with 3 × 10²⁰ cm⁻³ at 500 K
 | Distance | σ: exchange (none, full) | S: exchange (none, full) |
 |---|---|---|
 | 20 nm | 0.20 (0.19, 0.27) | 2.13 (2.36, 1) |
-| 100 nm | 0.53 (0.40, 0.65) | 1.31 (1.96, 1) |
+| 100 nm | 0.53 (0.40, 0.65) | 1.30 (1.96, 1) |
 | 1000 nm | 0.92 (0.72, 0.95) | 1.03 (1.43, 1) |
 
 - **At 3 × 10²⁰ cm⁻³ the power factor is 3 to 16 % lower** than that of the crystal at every distance from 15 nm to 1 µm. Without exchange it would be up to 58 % higher.
-- **At heavier doping a gain is left:** 6 % at 4 × 10²⁰ and 19 % at 5 × 10²⁰ cm⁻³, 26 to 29 nm apart. Without exchange it would be 89 % and 123 %. Layers with an offset of 0.15 eV do not reach the crystal at any doping shown.
+- **At heavier doping a gain is left:** 5 % at 4 × 10²⁰ and 17 % at 5 × 10²⁰ cm⁻³, about 26 nm apart. Without exchange it would be 89 % and 123 %. Layers with an offset of 0.15 eV do not reach the crystal at any doping shown.
 - **The best crystal still wins.** The six layers of the table were compared at 300, 500 and 800 K, and at 500 K with twice as many collisions with impurities, each for 13 dopings from 3 × 10¹⁹ to 5 × 10²⁰ cm⁻³ and distances from 15 nm to 1 µm.
   With exchange, none of these 24 cases beats the best crystal. Without it, 13 seem to, by up to 73 %.
-- **The details of the layer matter less.** If electrons met as many dopants in the layer as in the grains, σ at 100 nm would be 0.50 instead of 0.53, with the same Seebeck coefficient.
+- **The details of the layer matter less.** If electrons met as many dopants in the layer as in the grains, σ at 100 nm would be 0.51 instead of 0.53, with the same Seebeck coefficient.
+
+## The boundary as a lifetime
+
+Many transport codes take one lifetime per energy. `PolycrystalModel.lifetimes` returns that of the crystal, $\tau$, and that of the boundaries, $\tau_b$.
+
+![Lifetime of electrons from collisions in the crystal and from the boundaries against energy, with and without exchange, and mobility against temperature](images/grain_layer_lifetime.png)
+
+*Undoped layers of 5 nm every 100 nm, 3 × 10²⁰ cm⁻³. Left: 500 K.*
+
+**Without exchange,** $G$ and $KL$ are two resistances in series at each energy. Since $G$ is proportional to $\tau$, the boundaries are one more scattering rate. For a spherical band and without collisions inside the barrier,
+
+$$
+\frac1{\tau_b}=\frac{4v}{3L}\thinspace\frac{1-\bar{\mathcal T}}{\bar{\mathcal T}}
+$$
+
+**With exchange,** the current at one energy depends on all others, so a boundary has no lifetime of its own. The current $J=\Lambda\mathbf 1$ in an electric field still defines an effective one:
+
+$$
+\frac1{\tau_b}=\frac1{\tau_\text{eff}}-\frac1\tau,\qquad \tau_\text{eff}(E)=\tau\thinspace\frac{J(E)}{G(E)}
+$$
+
+- **Below the top of the barrier, exchange makes $\tau_b$ much longer:** 7.9 fs instead of 0.1 fs at 50 meV. Phonons lift these electrons over the barrier.
+- **Above the top, it makes $\tau_b$ shorter:** 33 fs instead of 71 fs at 300 meV. Slow electrons pile up in front of the barrier, and phonons pass a part of this on to the fast ones.
+- **It gives exactly the conductivity and the Seebeck coefficient** of the full equation, because $\Lambda$ is symmetric: $\mathbf 1^{\mathsf T}\Lambda(E-E_f)=(E-E_f)^{\mathsf T}\Lambda\mathbf 1$.
+- **It does not give the heat that electrons conduct.** That would be 61 % of the value in the crystal here, but the equation gives 83 %. A temperature gradient needs another lifetime.
+- **It belongs to one structure.** Without exchange, $\tau_b$ grows in proportion to $L$. With exchange, it also depends on the phonons, the temperature and the doping, so calculate it again for each case.
+
+```python
+model = te.PolycrystalModel(te.bulk_silicon_model(), 100e-9, layer)
+energy, crystal, boundary = model.lifetimes(temperature=500, density=3e26)   # eV, s, s
+together = 1 / (1 / crystal + 1 / boundary)                                   # for another Boltzmann code
+```
+
+Against the direct solution of the Boltzmann equation ([tests](#tests)), $\tau_b$ with exchange is within 14 % for a model band with barriers of 0.25 eV every 80 nm. This holds from 50 to 400 meV, where $\tau_b$ changes by more than a factor of 100.
 
 ## How much the choices matter
 
@@ -245,15 +280,15 @@ best crystal. Values without exchange are in brackets.
 
 | Case | σ | S | Power factor | Best case |
 |---|---|---|---|---|
-| 0.15 eV, 5 nm, 500 K | 0.58 (0.45) | 1.26 (1.82) | 0.92 (1.50) | 0.86 (1.10) |
+| 0.15 eV, 5 nm, 500 K | 0.58 (0.45) | 1.25 (1.82) | 0.91 (1.50) | 0.86 (1.10) |
 | 0.10 eV | 0.83 (0.76) | 1.11 (1.29) | 1.01 (1.28) | 0.97 (1.02) |
-| 0.20 eV | 0.29 (0.20) | 1.47 (2.53) | 0.64 (1.29) | 0.66 (1.20) |
-| 3 nm wide | 0.71 (0.67) | 1.14 (1.30) | 0.92 (1.14) | 0.93 (0.96) |
-| 8 nm wide | 0.53 (0.39) | 1.29 (2.02) | 0.87 (1.59) | 0.83 (1.28) |
-| 300 K | 0.39 (0.31) | 1.52 (2.60) | 0.92 (2.12) | 0.58 (1.05) |
-| 800 K | 0.73 (0.60) | 1.12 (1.40) | 0.93 (1.18) | 0.97 (1.10) |
-| twice as many collisions with impurities | 0.68 (0.54) | 1.17 (1.64) | 0.94 (1.46) | 0.89 (1.02) |
-| no collisions inside the barrier | 0.60 (0.46) | 1.26 (1.82) | 0.95 (1.54) | 0.87 (1.11) |
+| 0.20 eV | 0.30 (0.20) | 1.45 (2.53) | 0.63 (1.29) | 0.66 (1.20) |
+| 3 nm wide | 0.71 (0.67) | 1.13 (1.30) | 0.92 (1.14) | 0.93 (0.96) |
+| 8 nm wide | 0.53 (0.39) | 1.28 (2.02) | 0.86 (1.59) | 0.83 (1.28) |
+| 300 K | 0.40 (0.31) | 1.50 (2.60) | 0.90 (2.12) | 0.58 (1.05) |
+| 800 K | 0.74 (0.60) | 1.12 (1.40) | 0.92 (1.18) | 0.97 (1.10) |
+| twice as many collisions with impurities | 0.68 (0.54) | 1.17 (1.64) | 0.93 (1.46) | 0.89 (1.02) |
+| no collisions inside the barrier | 0.60 (0.46) | 1.25 (1.82) | 0.94 (1.54) | 0.87 (1.11) |
 
 Twice as many collisions with impurities matter because the model conducts 1.2 to 1.5 times too well at 1 to 3 × 10²⁰ cm⁻³ and 300 K (see the [validation](validation.md)). The numbers move, but exchange changes the result the same way in every row.
 
@@ -277,7 +312,11 @@ Twice as many collisions with impurities matter because the model conducts 1.2 t
 The Seebeck coefficient shows clearly that electrons exchange energy. The conductance alone does not: without exchange, a different treatment of the barrier fits it about as well.
 
 **The Boltzmann equation.** The right panel isolates the effect on the conductivity. The Boltzmann equation is solved over position, direction and energy for a simple band (0.3 electron masses, 60 meV phonons, 3 × 10¹⁹ cm⁻³, 500 K). Electrons collide equally
-often in both cases, and only whether optical phonons change their energy is switched. The conductivity rises by 1 to 125 %, and the equation gives the same within about one percentage point.
+often in both cases, and only whether optical phonons change their energy is switched. The conductivity rises by 1 to 126 %, and the equation gives the same
+within four percentage points. The conductivity itself is about 2 % too high with exchange and up to 1 % without.
+
+**The grid of energies.** Phonons usually end between two points of the grid, and their electrons are shared between both. On a grid that the phonons of the simple band connect exactly, the rise is the same within 0.1 %. The net energy
+that electrons lose at each energy agrees with the rates of emission and absorption.
 
 **Poisson's equation.** Multiplied by its slope, it can be integrated once, which ties the height of a barrier to the thickness of the layer or to the trapped charge. The calculated barriers fulfil this within 0.2 %. For
 electrons that collide inside them, the interface conducts within 6 % of the wave equation.

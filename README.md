@@ -954,8 +954,8 @@ exchange can only raise it.
 
 *Middle and right: silicon with 3 × 10²⁰ carriers per cm³ at 500 K and a barrier of 0.15 eV, 5 nm wide, at every boundary.*
 
-**Filtering needs small grains.** In this example, phonons even out the energy within 11 nm. Grains of 100 nm then raise the Seebeck coefficient by 26 % instead of 82 %, and
-the power factor falls by 8 % instead of rising by 50 %. At 4 to 5 × 10²⁰ cm⁻³ a gain of 13 to 28 % is left if the barriers are about 25 nm apart, but a crystal with less doping is still better. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
+**Filtering needs small grains.** In this example, phonons even out the energy within 11 nm. Grains of 100 nm then raise the Seebeck coefficient by 25 % instead of 82 %, and
+the power factor falls by 9 % instead of rising by 50 %. At 4 to 5 × 10²⁰ cm⁻³ a gain of 12 to 27 % is left if the barriers are about 25 nm apart, but a crystal with less doping is still better. [Bachmann et al. (2012)](https://doi.org/10.1103/PhysRevB.86.115320) also found
 little gain, for another reason: at heavy doping, charge trapped at the boundaries forms only small barriers.
 
 ![Map of the current over energy and position with and without exchange of energy, and mean energy of the current between two barriers](docs/images/grain_flow.png)
@@ -963,7 +963,7 @@ little gain, for another reason: at heavy doping, charge trapped at the boundari
 *The current through two grains of 100 nm. With exchange (left), it climbs over each barrier and sinks back within a few tens of nanometres. Without (middle), slow electrons stay blocked everywhere.*
 
 **More on a page of its own.** [Barriers at grain boundaries in detail](docs/grain_boundaries.md) derives and solves the equation, proves the bounds, and maps the conductivity, the Seebeck coefficient and the power factor
-over spacing, doping, height, width and temperature, also as surfaces. It ends with tests against a quantum simulation and a direct solution of the Boltzmann equation.
+over spacing, doping, height, width and temperature, also as surfaces. It writes the boundaries as a lifetime at each energy for other codes, and ends with tests against a quantum simulation and a direct solution of the Boltzmann equation.
 
 **Earlier work.** The ingredients are known. [Popescu & Haney](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=915037) put Landauer barriers in series with
 grains, without exchange of energy. [Moyzhes & Nemchinsky (1998)](https://pubs.aip.org/aip/apl/article-abstract/73/13/1895/519732/Thermoelectric-figure-of-merit-of-metal) set the spacing of barriers by the energy relaxation length, and
@@ -985,6 +985,7 @@ te.PolycrystalModel(crystal, 20e-9, charged).solve(300, 1e26).seebeck
 undoped = te.GrainLayer(5e-9, scattering=[te.AcousticPhonons(), te.IntervalleyPhonons()])          # silicon without dopants between the grains
 undoped.bands(crystal.state(500, 3e26)).height                                                     # 0.18 eV, from Poisson's equation
 te.PolycrystalModel(crystal, 100e-9, undoped).solve(500, 3e26).power_factor
+energy, tau, tau_boundary = te.PolycrystalModel(crystal, 100e-9, undoped).lifetimes(500, 3e26)     # the boundaries as a lifetime, for other codes
 ```
 
 - **No fit for silicon films.** With the barrier that Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981), found for other films, the model gives a mobility of 40 cm²/Vs for

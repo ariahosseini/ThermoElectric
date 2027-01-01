@@ -1,6 +1,6 @@
 """Barriers that follow from Poisson's equation: thin layers without dopants between doped silicon grains.
 
-Draws two figures of docs/grain_boundaries.md and prints its tables. Run with names to do only some of it:
+Draws three figures of docs/grain_boundaries.md and prints its tables. Run with names to do only some of it:
 ``python grain_layers.py bands spacing``. Everything takes about seven minutes on four cores, nearly all of it for ``survey``.
 """
 import dataclasses
@@ -138,6 +138,38 @@ def survey():
     print(f"above 1: {(best[:, 0] > 1).sum()} of {len(jobs)} with exchange, {(best[:, 1] > 1).sum()} without")
 
 
+def lifetime():
+    """The boundaries as a scattering rate at each energy, and the mobility, for undoped layers of 5 nm every 100 nm."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1), constrained_layout=True)
+    styles = ({"color": INK, "ls": ":"}, {"color": BLUE}, {"color": ORANGE, "ls": "--"})
+    exchange, none = (te.PolycrystalModel(CRYSTAL, 100e-9, layer(5), x) for x in (True, False))
+    energy, crystal, with_phonons = exchange.lifetimes(500, 3e26)
+    without = none.lifetimes(500, 3e26)[2]
+    labels = "collisions in the crystal", "boundaries, exchange with phonons", "boundaries, no exchange"
+    for y, label, style in zip((crystal, with_phonons, without), labels, styles):
+        a.semilogy(energy * 1e3, y * 1e15, label=label, **style)
+        print(f"{label} at 50, 150, 200, 300 meV:", np.interp([0.05, 0.15, 0.2, 0.3], energy, y * 1e15).round(2), "fs")
+    top = layer(5).bands(CRYSTAL.state(500, 3e26)).height * 1e3
+    a.axvline(top, ymin=0.24, color="#888888", ls=":", lw=1.2)
+    a.text(top + 5, 140, "top of the barrier", va="center", fontsize=9)
+    a.set(xlabel="Energy (meV)", ylabel="Lifetime (fs)", xlim=(0, 400), ylim=(0.1, 200), title="Lifetime at 500 K")
+    a.legend(fontsize=9, loc="lower right")
+    kelvin = np.linspace(300, 800, 11)
+    for model, label, style in zip((CRYSTAL, exchange, none), ("crystal", "exchange with phonons", "no exchange"), styles):
+        mobility = model.solve(kelvin, 3e26).mobility * 1e4
+        b.plot(kelvin, mobility, label=label, **style)
+        print(f"mobility, {label}, at 300, 500, 800 K:", mobility[[0, 4, -1]].round(1))
+    b.set(xlabel="Temperature (K)", ylabel="Mobility (cm$^2$ V$^{-1}$ s$^{-1}$)", ylim=(0, None), title="Mobility")
+    b.legend(fontsize=9)
+    save(fig, "layer_lifetime")
+    # the heat that electrons conduct needs another lifetime
+    state, r, bulk = CRYSTAL.state(500, 3e26), exchange.solve(500, 3e26), CRYSTAL.solve(500, 3e26)
+    flux = np.interp(energy, state.energy, state.dos * state.velocity ** 2 / 3 * state.window)
+    heat = te.coefficients(energy, flux / (1 / crystal + 1 / with_phonons), state.fermi_level, 500)[2]
+    print("heat conducted by electrons over that of the crystal: equation, lifetime",
+          np.round([r.thermal_conductivity / bulk.thermal_conductivity, heat / bulk.thermal_conductivity], 2))
+
+
 def hot_electrons():
     """The other extreme for collisions between electrons: so fast that each place has one Fermi level and one temperature.
 
@@ -165,6 +197,6 @@ def hot_electrons():
 
 if __name__ == "__main__":
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-    for task in (bands, spacing, hot_electrons, survey):
+    for task in (bands, spacing, lifetime, hot_electrons, survey):
         if len(sys.argv) == 1 or task.__name__ in sys.argv[1:]:
             task()

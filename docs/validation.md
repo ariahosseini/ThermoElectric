@@ -52,6 +52,22 @@ Both fits describe the sample about equally well, so the conductivity alone does
 The phonon-limited hole mobility is within 25 % of their fit from 300 to 700 K. The thermal conductivity of electrons, holes and pairs agrees within 20 %
 with the first-principles values of Gu, Li & Bao, [arXiv:2003.02172](https://arxiv.org/abs/2003.02172): 0.20 W/(m K) at 800 K and 5.09 at 1500 K.
 
+**Hall factor.** Nothing is fitted. The measured values for light doping at 300 K are those of Kirnas et al., read from Fig. 1 of [arXiv:2101.06457](https://arxiv.org/abs/2101.06457).
+Those for heavy doping are from the abstract of del Alamo & Swanson, [J. Appl. Phys. 57, 2314 (1985)](https://pubs.aip.org/aip/jap/article/57/6/2314/14837), who divided the concentration of phosphorus by the Hall density.
+
+| Density (cm⁻³) | Model | Measured |
+|---|---|---|
+| 3.5 × 10¹³ | 1.18 | 1.15 |
+| 1.6 × 10¹⁵ | 1.13 | 1.10 |
+| 10¹⁷ | 0.99 | close to 1 |
+| 10¹⁸–10¹⁹ | 0.91–0.93 | about 1.3 |
+| above 10²⁰ | 0.87 | about 0.9 |
+
+Near 10¹⁸ cm⁻³, up to 25 % of the phosphorus atoms are not ionized ([Altermatt et al.](https://doi.org/10.1063/1.2386934)), which raises the measured ratio but not the Hall factor itself. This would
+explain most of the difference at that doping, but not at 10¹⁹ cm⁻³, where few dopants keep their electron. With phonons alone, the factor grows from 1.12 at 200 K to 1.26 at 500 K. First-principles
+calculations show the same trend, with 1.17 ([arXiv:2101.06457](https://arxiv.org/abs/2101.06457)) and 1.31 ([arXiv:2105.04192](https://arxiv.org/abs/2105.04192)) at 300 K. For lightly doped p-type silicon the model gives 0.67 at 300 K;
+[measured values](https://arxiv.org/abs/2207.02520) are 0.7 to 0.8.
+
 ## Silicon-germanium
 
 ![Conductivity and Seebeck coefficient of n-type SiGe](images/validation_sige.png)
@@ -190,6 +206,15 @@ Polar, acoustic and piezoelectric phonons in pure GaAs, parameters from the lite
 (collected in [arXiv:1608.03514](https://arxiv.org/abs/1608.03514)). At 77 K the model gives 298 000 cm²/Vs, 24 % above the lattice mobility of 240 000 that Wolfe,
 Stillman & Lindley, J. Appl. Phys. 41, 3088 (1970), calculated for their purest samples. Without piezoelectric scattering it would be 500 000.
 
+**Hall factor.** Measured by Rode (1975), read from Fig. 2 of [arXiv:2101.06457](https://arxiv.org/abs/2101.06457), which also has first-principles values. Nothing is fitted.
+
+| Temperature (K) | Model | First principles | Measured | Model with a relaxation time |
+|---|---|---|---|---|
+| 250 | 1.22 | 1.21 | 1.22 | 1.45 |
+| 300 | 1.17 | 1.17 | 1.19 | 1.39 |
+| 350 | 1.13 | 1.14 | 1.14 | 1.32 |
+| 400 | 1.09 | 1.13 | 1.10 | 1.26 |
+
 ## Lead telluride
 
 n-type PbTe with polar and acoustic phonons and ionized impurities. All parameters come from the first-principles study of
@@ -208,6 +233,7 @@ n-type PbTe with polar and acoustic phonons and ionized impurities. All paramete
 The measured values for light doping are the fit $1900\thinspace(T/300)^{-2.4}$ in the [thesis of M. Wagner](https://www.iue.tuwien.ac.at/phd/mwagner/node66.html), TU Wien, which cites Allgaier
 for 1900. Our mobility falls more slowly, as $T^{-1.4}$, so the agreement at 300 K does not hold at other temperatures. The values for heavy doping are Hall mobilities collected in the study
 of Cao et al., here divided by its Hall factor of 0.9. Those at 100 and 200 K and at 10²⁰ cm⁻³ are read from its figures.
+The Hall factor of our model is 0.92 to 0.93 at 300 K.
 
 **Why heavily doped PbTe conducts too well in the model.** At 10¹⁹ cm⁻³ and 300 K the mobility is 1.8 times the measured one. We tested these causes:
 
@@ -414,6 +440,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 |---|---|
 | Density, Fermi level | Boltzmann and degenerate limits, density–Fermi level round trip |
 | Seebeck coefficient, Lorenz number | nondegenerate limit $(5/2+r)k_B/e$; metallic limits (Mott, Wiedemann–Franz) |
+| Hall factor | $3\pi/8$ for acoustic phonons, $315\pi/512$ for bare charges, $45\pi/128$ for soft polar phonons, each times $3K(K+2)/(2K+1)^2$ for long valleys; two lifetimes, along and across; polar phonons in a finite magnetic field |
 | Screening length | Debye and Thomas–Fermi limits |
 | Impurity rate | Brooks–Herring for Thomas–Fermi screening in the Born approximation |
 | Phase shifts | independent integration of the radial equation |

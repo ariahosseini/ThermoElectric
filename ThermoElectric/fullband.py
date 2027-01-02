@@ -135,7 +135,8 @@ class FullBand(TabulatedBand):
         fine = np.linspace(0, root[-1], 600)
         at = np.clip(fine, root[0], root[-1])                           # both grow like sqrt(E) at the band edge
         table = [fine * PchipInterpolator(root, y / root)(at) for y in (dos, np.sqrt(square))]
-        super().__init__(fine ** 2, *table, valleys=self.valleys)
+        inverse = PchipInterpolator(root, [self._inverse_hall(s) for s in self.surfaces])(at)
+        super().__init__(fine ** 2, *table, valleys=self.valleys, hall_mass=1 / inverse)
 
     # ------------------------------------------------------------------ sources of bands
     @classmethod
@@ -297,6 +298,21 @@ class FullBand(TabulatedBand):
             parts.append((x @ self.reciprocal, velocity, total, np.full(len(x), band)))
         k, velocity, weight, number = (np.concatenate(p) for p in zip(*parts))
         return EnergySurface(float(energy), k, velocity, weight, number)
+
+    def _inverse_hall(self, surface):
+        """1 / m_H averaged over one energy surface, in units of 1 / m_e, see ``Band.hall_mass``. M comes from the spline."""
+        x, curvature = surface.k @ np.linalg.inv(self.reciprocal), np.empty((len(surface.k), 3, 3))
+        for band in np.unique(surface.band):
+            here = surface.band == band
+            for axis, h in enumerate(np.diag(0.1 / self._mesh)):
+                change = self._gradient(band, x[here] + h) - self._gradient(band, x[here] - h)
+                curvature[here, axis] = change / (2 * h.max())
+        scale = self.lattice / (2 * np.pi)
+        inverse = scale.T @ curvature @ scale * Q * M_E / HBAR_J ** 2
+        v, w = surface.velocity, surface.weight
+        square = np.sum(v ** 2, axis=1)
+        turning = square * np.trace(inverse, axis1=1, axis2=2) - np.einsum("ni,nij,nj->n", v, inverse, v)
+        return w @ turning / (2 * w @ square)
 
     def _pockets(self, energy):
         """Number of separate pieces of the surface in the Brillouin zone."""

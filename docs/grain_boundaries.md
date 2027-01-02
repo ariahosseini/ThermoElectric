@@ -462,12 +462,37 @@ electrons that collide inside them, the interface conducts within 6 % of the wav
 
 **Measured films.** For polycrystalline silicon see the [validation](validation.md#polycrystalline-silicon).
 
+## Collisions between electrons
+
+Add `te.ElectronElectronCollisions()` to the crystal. They enter in two places:
+
+- **Exchange of energy.** Each collision moves energy from one electron to another, which adds a second symmetric matrix to $M$. It leaves the total number and the total energy of the electrons alone. So these collisions
+  even out differences between energies, but only phonons can bring hot electrons back to the temperature of the lattice.
+- **Exchange of momentum.** An electron that is slowed down at one energy slows down others. The current at one energy then depends on the force at all others, and $G$ becomes a symmetric matrix $\mathbf G=\sqrt G\thinspace N\sqrt G$ with
+  $N=(1+C)^{-1}$, where $C$ compares these collisions with all others. In a valley with two masses, $C$ also couples the currents along and across its axis.
+
+The equation keeps its form, and so do its closed solution and the two bounds. With $\mathbf G=HH^{\mathsf T}$,
+
+$$
+\Lambda = \mathbf G-\frac2L\thinspace H\left[Q\coth\frac{QL}{2}+2H^{-1}KH^{-\mathsf T}\right]^{-1}H^{\mathsf T},\qquad Q^2=H^{-1}MH^{-\mathsf T}
+$$
+
+Without exchange of energy, the boundaries still add to the resistance of the grain, as $\Lambda=[\mathbf G^{-1}+(KL)^{-1}]^{-1}$, but the energies no longer conduct on their own. `GrainEquation.drag` holds $N$ and
+`GrainEquation.conductance` holds $\mathbf G$. Collisions between electrons inside a barrier are left out. A test compares the closed form with a solution in finite differences.
+
+```python
+import ThermoElectric as te
+crystal = te.bulk_silicon_model().with_(te.ElectronElectronCollisions())
+te.PolycrystalModel(crystal, 50e-9, te.GrainBarrier(height=0.15, width=5e-9)).solve(500, 3e26)
+```
+
 ## What is left out
 
 - Grains are equal and in series. Each boundary acts on its own, which needs grains longer than the mean free path ([how far it holds](#electrons-from-all-directions)).
 - Electrons do not exchange energy inside the barrier itself.
-- Collisions between electrons, phonon drag and quantum states that span several barriers are missing. If collisions between electrons were infinitely fast and changed neither $G$ nor $K$, the conductivity and the Seebeck coefficient
-  with undoped layers of 5 nm would change by less than 5 %.
+- Phonon drag and quantum states that span several barriers are missing.
+- Collisions between electrons are not part of the results on this page. If they were infinitely fast and changed neither $G$ nor $K$, the conductivity and the Seebeck coefficient
+  with undoped layers of 5 nm would change by less than 5 %. To include them, see [below](#collisions-between-electrons).
 - Charge trapped at a boundary makes only small barriers at such doping ([Bachmann et al., 2012](https://doi.org/10.1103/PhysRevB.86.115320)). The flat barriers on this page stand for thin layers without dopants or of another phase.
 - Calculated barriers have sharp faces. Electrons count by the local band edge, as in a uniform crystal, and the layer has the density of states and the scattering by phonons of the grains, unless you pass your own.
 

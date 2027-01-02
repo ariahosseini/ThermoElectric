@@ -177,6 +177,7 @@ size of the grains and the barrier at their boundaries. It ends with a checklist
 | Piezoelectric scattering | `PiezoelectricPhonons` | acoustic phonons in crystals such as GaAs, with screening |
 | Soft optical phonons | `SoftOpticalPhonons` | crystals close to a ferroelectric one, such as PbTe: a transverse phonon that acts through the spin of the electrons |
 | Ionized impurities | `IonizedImpurities` | screening by all valleys (RPA) and exact phase shifts; Born and Thomas–Fermi as options |
+| [Collisions between electrons](#collisions-between-electrons) | `ElectronElectronCollisions` | golden rule for all pairs in spherical or ellipsoidal valleys, screened at the frequency of each collision; exchange of energy and momentum between all energies and valleys |
 | Alloy disorder | `AlloyDisorder` | Harrison–Hauser |
 | Spheres and cylinders | `SphericalInclusions`, `CylindricalInclusions` | full solution of the wave equation, any barrier or well; ellipsoidal valleys for spheres |
 | Inclusions of a second material | `AlignedInclusions`, `align_sphere` | barrier from Poisson's equation, then the full solution for that shape on ellipsoidal valleys |
@@ -453,6 +454,40 @@ $$
 Here $e_{14}$ is the piezoelectric constant, and $c_l$ and $c_t$ are the averaged elastic constants for longitudinal and transverse waves. It counts in pure and cold crystals: in
 GaAs it lowers the mobility by 40 % at 77 K, but by only 3 % at 300 K. Silicon, germanium and PbTe have inversion symmetry and no such scattering. For another compound, give its
 `Material` a `piezoelectric_constant` in C/m² and `elastic_constants` ($c_{11}$, $c_{12}$, $c_{44}$) in Pa.
+
+### Collisions between electrons
+
+Two electrons that collide pass energy $\hbar\omega$ and momentum $\hbar\mathbf q$ from one to the other. Their total momentum stays the same, so these collisions have no relaxation time
+and cannot be added to the other rates. They act in three ways:
+
+- Electrons of different energy drift at different speeds, because impurities slow down fast electrons less than slow ones. Collisions even this out, which lowers the mobility.
+- In ellipsoidal valleys, a collision between two valleys keeps the momentum but not the current, because the masses differ.
+- They stop the flow of heat more than that of charge, so the Lorenz number falls.
+
+If the distribution departs from equilibrium by $\phi\thinspace(-\partial f/\partial E)$, the collisions consume
+
+$$
+\frac{1}{4k_BT}\sum_{\mathbf k_1\mathbf k_2\mathbf q}\frac{2\pi}{\hbar}\left|\frac{e^2}{\varepsilon_0\varepsilon_r\thinspace q^2\thinspace\epsilon(\mathbf q,\omega)}\right|^2
+f_1f_2(1-f_3)(1-f_4)\enspace(\phi_1+\phi_2-\phi_3-\phi_4)^2\enspace\delta(E_1+E_2-E_3-E_4)
+$$
+
+Here 1 and 2 are the electrons before the collision, 3 and 4 after it, and $\epsilon(\mathbf q,\omega)$ is the screening by all valleys at the frequency of the collision (RPA). `TransportModel` adds this matrix to the
+Boltzmann equation and solves it for all energies and for both axes of the valleys together:
+
+```python
+silicon = te.bulk_silicon_model().with_(te.ElectronElectronCollisions())                       # not part of bulk_silicon_model itself
+silicon.solve(temperature=300, density=1e24).mobility * 1e4                                    # 446 cm^2/(V s), 495 without these collisions
+```
+
+![Mobility and Lorenz number of silicon with and without collisions between electrons](docs/images/readme_electron_collisions.png)
+
+In silicon, they matter most near 10¹⁸ cm⁻³, where they lower the mobility by 10 % at 300 K and the Lorenz number by 16 %. In light doping the electrons rarely meet. In heavy doping most collisions are forbidden, because
+the final states are full: 1 % of the mobility is lost at 10²⁰ cm⁻³. The Seebeck coefficient changes by about 1 % at most. Measured mobilities near 10¹⁸ cm⁻³ are still much lower than the model, so these collisions explain only a part of that gap.
+
+Three checks have known answers. In a thin hydrogen plasma, collisions between electrons leave 58 % of the conductivity (Spitzer & Härm, 1953), and the code approaches this within 1 %. In a cold metal, the lifetime
+follows Fermi-liquid theory within 1 %. Random pairs of electrons in the valleys of silicon and PbTe give the same sums. More is on the [validation page](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#collisions-between-electrons).
+
+`PolycrystalModel` uses the same collisions between two [barriers at grain boundaries](#barriers-at-grain-boundaries), where they help phonons to even out the energy. The band must be an `EllipsoidalBand`. One state takes about a second.
 
 ### Alloy disorder
 
@@ -985,7 +1020,7 @@ $$
 $$
 
 where $x=0$ is the middle of the grain, and $F$ is 1 for an electric field and $E-E_f$ for a temperature gradient. $M$ follows from the same intervalley and polar optical phonons that limit the
-mobility, so no relaxation length has to be guessed. Two limits are simple. Electrons that keep their energy add resistances at each energy, $1/G+1/KL$, and filtering works
+mobility, and from [collisions between electrons](#collisions-between-electrons) if the model has them, so no relaxation length has to be guessed. Two limits are simple. Electrons that keep their energy add resistances at each energy, $1/G+1/KL$, and filtering works
 fully. Electrons that exchange it at once add one resistance for all, and the grain keeps its own Seebeck coefficient. For the same grains and boundaries, these two limits are also exact bounds on the conductivity:
 exchange can only raise it.
 

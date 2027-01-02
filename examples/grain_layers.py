@@ -173,7 +173,7 @@ def lifetime():
 def hot_electrons():
     """The other extreme for collisions between electrons: so fast that each place has one Fermi level and one temperature.
 
-    Then chi = a(x) + b(x) (E - E_F), a two-temperature model. Collisions between electrons are left out of the package.
+    Then chi = a(x) + b(x) (E - E_F), a two-temperature model. ``ElectronElectronCollisions`` gives the real strength.
     """
     eq = te.PolycrystalModel(CRYSTAL, 1e-7, layer(5)).equation(500, 3e26)
     shapes = np.stack([np.ones(eq.energy.size), eq.excess / eq.excess.std()], axis=1)

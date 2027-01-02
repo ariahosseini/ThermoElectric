@@ -25,6 +25,9 @@
 - `examples/polar_screening.py`: the screening of polar phonons against electrons that follow the moving lattice.
 - `SoftOpticalPhonons` and `SoftPhonon`: one soft transverse phonon that scatters electrons through their spin in nearly ferroelectric crystals such as
   PbTe. `examples/soft_phonons.py` calculates its strength from first principles, and shows that two soft phonons at once hardly matter there.
+- `ElectronElectronCollisions`: collisions between electrons in spherical and ellipsoidal valleys, with screening at the frequency of each collision. `TransportModel` solves them
+  together with all other scattering, and `PolycrystalModel` lets electrons exchange energy and momentum between two barriers through them. Mechanisms of your own can define `collisions`. Models without
+  them give the same results as before.
 - `PiezoelectricPhonons`: scattering by the field of acoustic phonons in crystals such as GaAs.
 - Hall effect in a weak field: `hall_coefficient`, `hall_factor`, `hall_mobility` and `hall_density` of every result of `TransportModel`, for elongated and nonparabolic valleys, and for polar
   optical phonons, which have no relaxation time. `TransportModel.density_from_hall` turns a measured Hall density into the true density. `TwoBandResult` and `combine_bands` add

@@ -25,8 +25,9 @@ Devices 30, 764 (1983), for phosphorus.
 | 10²¹ | 48 | 20 | 2.36 |
 
 The model is too high above a few 10¹⁶ cm⁻³, by up to 1.8 times near 10¹⁸ and 2.4 times at 10²¹. Repeated scattering by
-neighbouring dopants and scattering between electrons are not included. At the highest doping, some dopants cluster or
-precipitate.
+neighbouring dopants is not included. At the highest doping, some dopants cluster or precipitate. [Collisions between
+electrons](#collisions-between-electrons) explain a small part: with them, the ratio is 1.20 at 10¹⁷, 1.61 at 10¹⁸, 1.43 at 10¹⁹ and
+1.21 at 10²⁰ cm⁻³.
 
 **Doped nanocrystalline silicon, 320–1200 K.** The measurements are the parent sample of arXiv:2110.13375, with the measured
 Hall density as input.
@@ -243,7 +244,7 @@ The Hall factor of our model is 0.92 to 0.93 at 300 K.
   in the formula. With this step, that formula raises our mobility at 10¹⁹ cm⁻³ by a factor of 1.5, as in the study; with the true momentum transfers it is 1.8. The rest of the difference
   between that study and this model is not explained.
 - *Elongated valleys*, which the model includes, change the mobility by less than 5 %.
-- *Collisions between electrons* lower the mobility by at most 10 %, even if all the momentum that they exchange were lost.
+- *Collisions between electrons* lower the mobility by 0.2 %, calculated with `ElectronElectronCollisions`. The large dielectric constant makes them weak.
 - *The dopant atoms* would limit the mobility at all temperatures alike. The missing scattering is about seven times stronger at 300 K than at 100 K.
 - *Coupling of short range to the optical phonons, the direction dependence of the acoustic coupling, and the overlap of the wave functions* were calculated with the potentials of the study.
   They partly cancel, and together change the mobility by about 5 % at 10¹⁹ cm⁻³ and less than 10 % at 10²⁰ cm⁻³. They are left out.
@@ -269,6 +270,44 @@ measurement of this scattering alone.
 What is missing grows with temperature and with the density of states, as the scattering by acoustic phonons does. An acoustic potential of 22 eV, with the overlap of the wave functions,
 gives the measured mobility at 10¹⁹ cm⁻³ within 15 % from 100 to 300 K, and 20 % too much at 10²⁰ cm⁻³. Potentials fitted by others are 12 to 22 eV. First-principles calculations
 give 6.6 eV, so the fitted value probably stands for another process with phonons. It makes the mobility of lightly doped PbTe too low.
+
+## Collisions between electrons
+
+`ElectronElectronCollisions` has no fitted constant. Four tests have an answer that does not come from the code.
+
+**A thin hydrogen plasma.** Here only ions and other electrons scatter, and the exact solution is known ([Spitzer & Härm, Phys. Rev. 89, 977 (1953)](https://doi.org/10.1103/PhysRev.89.977);
+numbers from Table IV of [arXiv:1612.05574](https://arxiv.org/abs/1612.05574)). It holds for an infinite Coulomb logarithm $\ln\Lambda$, so the results for 10¹², 10⁹ and 10⁶ cm⁻³ at 300 K are extrapolated in $1/\ln\Lambda$.
+
+| Quantity | Code | Exact |
+|---|---|---|
+| Conductivity with collisions between electrons over that without them | 0.583 | 0.5816 |
+| Lorenz number with them, in $(k_B/e)^2$ | 1.617 | 1.622 |
+| Lorenz number without them | 4.000 | 4 |
+
+**A cold metal.** In Fermi-liquid theory, the rate at which electrons collide is proportional to $(\pi k_BT)^2+(E-E_f)^2$, with a prefactor that follows from the screened potential. At 20 K and 10²¹ cm⁻³ in one spherical valley, the
+mean rate agrees within 1 %.
+
+**Random pairs.** The sum over all pairs of electrons is also taken with random wave vectors in random valleys, for silicon at 500 K and 3 × 10²⁰ cm⁻³ and for PbTe at 300 K and 10¹⁹ cm⁻³. For trial functions of the energy and of the
+drift, both agree within 2 %, which is the statistical error.
+
+**Frequent collisions.** If electrons collide with each other far more often than with anything else, all valleys share one drift. With one lifetime $\tau$ in silicon, the mobility then falls from $e\tau/m_c$, with the conductivity mass
+$m_c = 3/(1/m_l+2/m_t)$, to $3e\tau/(m_l+2m_t)$, a factor of 0.57. The code gives this within 0.1 %.
+
+**Numbers for silicon at 300 K.** In brackets: without collisions between electrons.
+
+| Density (cm⁻³) | Mobility (cm²/Vs) | Seebeck coefficient (µV/K) | Lorenz number (10⁻⁸ V² K⁻²) |
+|---|---|---|---|
+| 10¹⁵ | 1335 (1343) | −1038 (−1037) | 1.00 (1.01) |
+| 10¹⁷ | 867 (942) | −672 (−665) | 1.02 (1.09) |
+| 10¹⁸ | 446 (495) | −506 (−501) | 1.15 (1.37) |
+| 10¹⁹ | 165 (177) | −342 (−346) | 1.51 (1.82) |
+| 10²⁰ | 88 (89) | −139 (−139) | 2.02 (2.17) |
+| 10²¹ | 47.5 (47.6) | −31.5 (−31.3) | 2.25 (2.28) |
+
+**GaAs.** At 80 K and 10¹⁶ cm⁻³ the mobility falls by 15 % with static screening and by 18 % with the default. [Sanborn (1995)](https://arxiv.org/abs/cond-mat/9501084) quotes an earlier calculation by Chattopadhyay with about 10 %, or 20 % if
+the lattice does not help to screen.
+
+Finer grids for momentum, energy and direction change the results for silicon by less than 0.2 %.
 
 ## Heat carried by the lattice
 
@@ -450,6 +489,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Polar optical phonons | closed formula for the rate in a parabolic band; direct integration over angles; Fröhlich mobility at low temperature; elastic limit for soft phonons; thermal motion of the ions for screened phonons; separate elastic solution for ellipsoidal valleys; Onsager relation between the Seebeck and Peltier effects |
 | Soft optical phonons | closed form for a round valley, within 0.1 %; 4 × 4 matrices of the two-band model in elongated valleys, within 0.5 % |
 | Piezoelectric phonons | formula and constants of Wolfe et al. (1970), within 0.1 %; direct integration over angles with screening |
+| Collisions between electrons | conserved number, energy and momentum; conductivity and Lorenz number of a hydrogen plasma, within 1 to 1.5 %; lifetime in a cold metal, within 3 %; random pairs in ellipsoidal valleys, within 4 %; one common drift if they dominate; Onsager relation; between grain boundaries, a solution in finite differences |
 | Phonons scattered by carriers and dopants | closed form for a spherical parabolic valley (Ziman); sum over electron states in the six ellipsoidal valleys; Rayleigh limit for point defects |
 | Barriers at grain boundaries | textbook formula for a flat barrier; classical limit of a wide one; Landauer prefactor 4/3 of [arXiv:0908.2252](https://arxiv.org/abs/0908.2252); ideal filtering without exchange of energy; the energy that phonons carry away at each energy; a grid of energies on which no phonon falls between two points, within 0.1 %; one resistance per boundary in wide grains; the golden rule as the limit of weak barriers, within 0.2 %; the Boltzmann equation at one energy for all positions and directions, within 0.3 %; the same with exchange of energy, within 2.5 % (conductivity) and 1.5 % (Seebeck) if all directions pass equally, and 3 % and 4 % for a barrier of 5 nm; the wave equation for electrons that collide inside the barrier, within 10 % |
 | `BoundaryPotential` | long-wavelength limit; for wide discs the closed form of a layer with the same potential, within 1.5 % once the edges are extrapolated away |

@@ -434,6 +434,31 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | triangle, 5 % | 3.31 | 2.74 | 0.88 | 0.90 |
 | triangle, 25 % | 1.17 | 1.14 | 0.52 | 0.51 |
 
+## Generators
+
+The heat equation of `Leg` and `Couple` was solved for measured materials and compared with published numerical solutions by another group. Both use the same tables, read from plots and collected in
+[teMatDb 1.1.6](https://doi.org/10.5281/zenodo.15518036), with straight lines between the points and no contact resistances. This tests the device model, not the scattering models.
+
+**Nine n-p pairs**, Table 2 of Ryu et al., [arXiv:2210.08837](https://arxiv.org/abs/2210.08837). The cold side is at 300 K, and the areas are the best ones.
+
+| p-type leg | n-type leg | Hot side (K) | Best efficiency (%) | Published |
+|---|---|---|---|---|
+| silicon-germanium | silicon-germanium | 1285 | 13.02 | 13.02 |
+| (Nb,Ta,Ti)FeSb | silicon-germanium | 1185 | 16.14 | 16.15 |
+| (Pb,Na,Mg)Te | (Hf,Zr)NiSn | 940 | 16.70 | 16.70 |
+| (Sn,Na)(Se,S) | (Yb)Co₄Sb₁₂ | 885 | 17.04 | 17.05 |
+| (Pb,Na,Eu,Mn)Te | (Ba,In)Co₄Sb₁₂ | 860 | 17.00 | 17.01 |
+| (Ge,Sb,In)Te | Mg₂(Si,Sn) | 785 | 16.45 | 16.45 |
+| AgSbTe₂ | Mg₃(Sb,Bi)₂ | 655 | 13.68 | 13.68 |
+| (Bi,Sb)₂Te₃ with Ag | (Bi,Sb)₂(Te,Se)₃ | 585 | 11.67 | 11.67 |
+| (Bi,Sb)₂Te₃ | (Bi,Y)₂(Te,Se)₃ | 435 | 7.75 | 7.75 |
+
+The best ratio of the areas agrees within 4 %. The efficiency hardly depends on it near the optimum.
+
+**Eighteen p-type legs**, Table S3 of Ryu, Chung & Park, [arXiv:1810.11148](https://arxiv.org/abs/1810.11148), with best efficiencies of 7.1 to 17.6 %. Fifteen agree within 0.06 percentage points, and
+the published values are rounded to 0.1. Samples 1, 28 and 292 differ by −1.05, +0.15 and +0.25 points. For samples 1 and 292, the tables in the database no longer cover the same temperatures as in the paper, so the
+data probably changed since.
+
 ## Limiting cases in the test suite
 
 | Quantity | Compared with |
@@ -465,6 +490,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Ellipsoidal valleys | the checks above; equal masses give back the spherical result |
 | Form factors | numerical integration over the shape |
 | Undoped mobility at 300 K | about 1400 cm²/Vs, measured |
+| `Leg`, `Couple` | constant properties: closed formulas for voltage and heat with contact resistances, and for the best efficiency and the best areas of a couple, within 10⁻⁶ (areas 10⁻³); constant Thomson coefficient: closed form for the temperature, heat and voltage; the integrals of $\kappa$ and $S$ over temperature without a current; marching along the leg with another solver; the efficiency limit of Snyder & Ursell (2003) for a small temperature difference, and never above it otherwise |
 
 ## The 2021 silicon model
 

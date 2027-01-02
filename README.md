@@ -17,6 +17,7 @@ conductivity, Lorenz number, mobility and [Hall factor](#hall-effect). You can u
 - find the best doping and the most that energy filtering could add,
 - study how pores, inclusions, grain boundaries and alloying change transport,
 - calculate how much heat the lattice still carries around the same pores, and so $ZT$,
+- predict the [efficiency and power of a generator](#from-the-material-to-a-generator) made of the material, with its contacts,
 - solve electrons and holes together, and find out what inclusions that stop only the minority carriers would bring,
 - calculate the barrier that an inclusion forms once the Fermi levels line up (Poisson's equation),
 - compute scattering by inclusions on ellipsoidal energy surfaces, as in silicon, or on the energy surfaces of a
@@ -192,6 +193,7 @@ size of the grains and the barrier at their boundaries. It ends with a checklist
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
 | Energy filtering | `ideal_filtering`, `best_threshold`, `PhenomenologicalFilter` | upper bound, or a constant extra rate |
 | [Hall effect](#hall-effect) | `hall_factor`, `hall_mobility`, `TransportModel.density_from_hall` | weak field, elongated valleys, polar phonons, electrons and holes together; turns a Hall density into the true one |
+| [Generators](#from-the-material-to-a-generator) | `Leg`, `Couple` | one leg or an n-p pair with properties that change along the leg, electrical and thermal contact resistances; efficiency, power and the best current |
 | Fitting | `fit_conductivity` | fits the conductivity only, so the Seebeck coefficient stays a prediction |
 | Your own | `CustomRate` | any function that returns a rate |
 
@@ -1273,6 +1275,57 @@ electrons.solve(1000, 1e26).zt(doped.total)
 
 [`examples/hot_doped_alloy.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/hot_doped_alloy.py) compares with the measured sample and tests each cause.
 
+### From the material to a generator
+
+A high $ZT$ at one temperature is not yet a good device. In a generator, each leg spans the whole range from the hot to the cold side, one current has to suit all of it, and
+the contacts take their share. `Leg` and `Couple` calculate what is left. Along a leg, the heat flux $q$ and the temperature follow from the current density $j$:
+
+$$
+q = -\kappa\frac{dT}{dx} + TSj, \qquad \frac{dq}{dx} = \frac{j^2}{\sigma} + Sj\frac{dT}{dx}
+$$
+
+All properties are taken at the local temperature, so the Joule, Peltier and Thomson heat are included. At each end, a contact resistance $\rho_c$ adds the heat $\rho_cj^2$, and solder and plates
+lower the temperature that reaches the leg. The efficiency is the electric power over the heat taken from the hot side. For properties that do not depend on temperature, the solution has to
+agree with the textbook formula, and does:
+
+$$
+\eta = \frac{T_h-T_c}{T_h}\enspace\frac{\sqrt{1+Z\bar T}-1}{\sqrt{1+Z\bar T}+T_c/T_h}, \qquad \bar T = \frac{T_h+T_c}{2}
+$$
+
+For nine pairs of measured materials, with properties that change along the legs, it agrees with
+[published solutions](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/validation.md#generators) within 0.01 percentage points.
+
+```python
+kelvin = np.arange(300, 1101, 100)
+rates = [te.AcousticPhonons(), te.IntervalleyPhonons(), te.IonizedImpurities()]
+
+def leg(material, dopant, density):                                                     # 3 mm of doped silicon with real contacts
+    model = te.TransportModel(material, rates)
+    lattice = [te.silicon_phonons(t, measured=True).with_dopants(model.state(t, density), dopant).total for t in kelvin]
+    return te.Leg.from_result(model.solve(kelvin, density), lattice, length=3e-3, area=1e-6,
+                              electrical_contact=1e-9, thermal_contact=2e-5)            # Ohm m^2 and m^2 K/W at each end
+
+couple = te.Couple(leg(te.silicon(), "P", 1.5e26), leg(te.silicon_holes(), "B", 3.2e26))
+couple = couple.with_best_areas(hot=1100, cold=300)                                     # shares the area between the legs
+best = couple.max_efficiency(hot=1100, cold=300)                                        # or max_power, or solve at a current
+best.efficiency, best.power, best.current, best.voltage, best.load_resistance
+couple.first.profile(1100, 300, best.current)                                           # position, temperature and heat flux
+```
+
+For a measured material, pass the tables directly: `te.Leg(length, conductivity, seebeck, thermal_conductivity, temperature)`. Numbers and functions of the temperature work too.
+
+![Efficiency and power of a silicon generator against the length of its legs, with and without contact resistances](docs/images/readme_device.png)
+
+*An n-p pair of silicon with 5 % pores of 4 nm radius, nothing fitted, with the best of six dopings for each leg. Contacts: 10⁻⁵ Ω cm² and 0.2 K cm²/W at each end, assumed values.*
+
+- **Small pores double the efficiency.** Between 1100 and 300 K, pores of 4 nm radius raise it from 2.1 to 4.1 %, without contact losses. With 1.5 nm it is 5.0 %.
+- **Short legs give more power, until the contacts take over.** Without contact losses, the length changes the power but not the efficiency. With both contacts, the power is highest near 1 mm,
+  where only 2.2 % efficiency is left.
+- **How close is the leg to its material's limit?** `leg.efficiency_limit(hot, cold)` is the best efficiency if the current could be [chosen anew at each temperature](https://doi.org/10.1103/PhysRevLett.91.148301).
+  `te.device_zt(efficiency, hot, cold)` turns an efficiency into the [constant $ZT$](https://doi.org/10.1039/C7EE02007D) that would give it.
+
+Heat that bypasses the legs, by radiation or through the gap, is not included. [`examples/silicon_generator.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/silicon_generator.py) calculates the figure.
+
 <!-- theory-end -->
 
 ## How well does it work?
@@ -1292,6 +1345,7 @@ electrons.solve(1000, 1e26).zt(doped.total)
 | Lattice conductivity of undoped Si₀.₈Ge₀.₂ and Si₀.₇Ge₀.₃, 300–1000 K, nothing fitted | 12 to 17 % above a fit to measurements for a large crystal, 2 to 12 % for one of 1 mm; another set is about half |
 | Lattice conductivity of doped, sintered Si₀.₈Ge₀.₂, 315–1000 K, nothing fitted | 26 to 42 % above a measured sample for grains of 5 µm, 3 to 14 % for 1 µm; the size is not known |
 | Lattice conductivity of doped silicon at 300 K, nothing fitted | 10²⁰ cm⁻³ phosphorus takes 41 %, against 40 % from first principles; within 8 % of two measurements, but 30 to 65 % above a third one at 373 to 673 K |
+| Generators of nine pairs of measured materials, 435 to 1285 K | best efficiency within 0.01 percentage points of published solutions (7.8 to 17.1 %) with the same properties |
 | Limiting cases with a known answer | agree; checked by the test suite |
 
 [Validation](docs/validation.md) has more figures and details, and [Limits](docs/limits.md) says when not to trust the model.

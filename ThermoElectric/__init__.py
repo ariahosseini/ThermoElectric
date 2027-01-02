@@ -10,6 +10,7 @@ from .carriers import (
     screening_length,
     total_density,
 )
+from .device import Couple, DeviceResult, Leg, constant_property_efficiency, device_zt
 from .electrostatics import AlignedBands, AlignedLayer, align_layer, align_sphere
 from .fermi import fermi_dirac, fermi_integral, fermi_window
 from .filtering import PhenomenologicalFilter, best_threshold, ideal_filtering
@@ -42,16 +43,16 @@ from .two_bands import TwoBandModel, TwoBandResult, two_band_silicon
 
 __version__ = "2.3.0"
 
-__all__ = ["AlignedBands", "AlignedLayer", "Band", "CarrierState", "EllipsoidalBand", "FitResult", "FullBand", "GrainBarrier",
-           "GrainEquation", "GrainLayer", "IntervalleyPhonon", "Material", "PhenomenologicalFilter", "PhononSpectrum",
-           "PolycrystalModel", "PorousLattice", "SoftPhonon", "SurfaceInclusions", "TabulatedBand", "TransportModel",
-           "TransportResult", "TransportTensors", "TwoBandModel", "TwoBandResult", "align_layer", "align_sphere",
-           "best_threshold", "bulk_silicon_model", "carrier_density", "carrier_state", "coefficients", "combine_bands",
-           "constants", "datasets", "debye_length", "dopant_variance", "effective_medium", "fermi_dirac", "fermi_integral",
-           "fermi_level", "fermi_window", "fit_conductivity", "gallium_arsenide", "ideal_filtering", "io", "lead_telluride",
-           "published", "screening_length", "silicon", "silicon_carbide", "silicon_germanium", "silicon_germanium_phonons",
-           "silicon_holes", "silicon_overlap", "silicon_phonons", "silicon_pseudopotential", "total_density",
-           "transport_tensors", "two_band_silicon", *_scattering]
+__all__ = ["AlignedBands", "AlignedLayer", "Band", "CarrierState", "Couple", "DeviceResult", "EllipsoidalBand", "FitResult",
+           "FullBand", "GrainBarrier", "GrainEquation", "GrainLayer", "IntervalleyPhonon", "Leg", "Material",
+           "PhenomenologicalFilter", "PhononSpectrum", "PolycrystalModel", "PorousLattice", "SoftPhonon", "SurfaceInclusions",
+           "TabulatedBand", "TransportModel", "TransportResult", "TransportTensors", "TwoBandModel", "TwoBandResult",
+           "align_layer", "align_sphere", "best_threshold", "bulk_silicon_model", "carrier_density", "carrier_state",
+           "coefficients", "combine_bands", "constant_property_efficiency", "constants", "datasets", "debye_length",
+           "device_zt", "dopant_variance", "effective_medium", "fermi_dirac", "fermi_integral", "fermi_level", "fermi_window",
+           "fit_conductivity", "gallium_arsenide", "ideal_filtering", "io", "lead_telluride", "published", "screening_length",
+           "silicon", "silicon_carbide", "silicon_germanium", "silicon_germanium_phonons", "silicon_holes", "silicon_overlap",
+           "silicon_phonons", "silicon_pseudopotential", "total_density", "transport_tensors", "two_band_silicon", *_scattering]
 
 _RENAMED = {     # names of version 1 and their replacements
     "analytical_dos": "EllipsoidalBand(...).dos", "analytical_group_velocity": "EllipsoidalBand(...).velocity",

@@ -837,9 +837,32 @@ def hall_factor():
     save(fig, "hall_factor")
 
 
+def device():
+    """A generator of silicon with pores: efficiency and power against the length of the legs, with and without contacts."""
+    from silicon_generator import COLD, CONTACTS, HOT, best_couple, with_contacts
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    plain, porous = best_couple()[0], best_couple(4e-9)[0]
+    length = np.geomspace(0.1e-3, 20e-3, 24)
+    for (name, contacts), color in zip(CONTACTS.items(), (INK, BLUE, ORANGE)):
+        best = [with_contacts(porous, x, **contacts).max_efficiency(HOT, COLD) for x in length]
+        a.semilogx(length * 1e3, [100 * r.efficiency for r in best], color=color, label=name)
+        b.loglog(length * 1e3, [r.power for r in best], color=color, label=name)
+    a.axhline(100 * plain.max_efficiency(HOT, COLD).efficiency, color="#777777", lw=1.2, ls="--",
+              label="no pores, ideal contacts")
+    a.set(ylabel="Best efficiency (%)", ylim=(0, 6.5), title="n-p pair of silicon with 5 % pores, 1100 to 300 K")
+    b.set(ylabel="Power at the best efficiency (W/cm$^2$)", ylim=(1, 600), title="The same pair")
+    b.set_yticks([1, 10, 100], ["1", "10", "100"])
+    for ax in (a, b):
+        ax.set_xlabel("Length of the legs (mm)")
+        ax.set_xticks([0.1, 0.3, 1, 3, 10], ["0.1", "0.3", "1", "3", "10"])
+        ax.set_xticks([], minor=True)
+        ax.legend(fontsize=9, loc="upper left" if ax is a else "upper right")
+    save(fig, "device")
+
+
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
                  valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, medium_barriers, two_bands, lattice,
                  doped_lattice, dense_pores, polar_phonons, compounds, grain_barriers, hall_factor,
-                 electron_collisions):
+                 electron_collisions, device):
         draw()

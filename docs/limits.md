@@ -68,6 +68,8 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | `PorousLattice.transport`: pores or walls less than about 10 nm apart | electrons are treated as particles, although their wavelength is a few nm | treat the result as an estimate |
 | `PorousLattice.transport`: valleys | every collision in the crystal may move an electron to any valley. If electrons stayed in their valley, long pores would cost more: at first order 2.5 φ instead of 2 φ in silicon | measured films with 120 nm between the holes follow 2 φ; read results for a few nm as upper estimates |
 | `PorousLattice.transport`: traps on the walls | they can remove carriers and deplete the silicon next to a hole | give the measured density; use `with_dead_layer` for the depleted depth |
+| `Leg`, `Couple` | heat flows along the legs only, in a steady state. Radiation, gas or filler between the legs, and the resistance of the metal strips are left out, and each leg has its own thermal contact | read the efficiency as an upper estimate; add the strips to `electrical_contact` |
+| `Leg`: contact resistances | they are the same at every temperature and doping | measure them on your own contacts |
 
 **Fitted factors.** `IonizedImpurities(empirical_factor=...)` is a number for one sample over the range of its data. Report it
 as a fit.

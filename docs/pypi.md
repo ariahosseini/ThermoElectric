@@ -38,6 +38,7 @@ model.with_(particles).solve(600, 1e26).seebeck
 - Energy filtering: the filtering valley of low barriers, and the upper bound with its best threshold
 - Barriers at grain boundaries, with tunnelling and with electrons that exchange energy with phonons between them
 - The Hall factor, which turns a measured Hall density into the true carrier density
+- Efficiency and power of a generator, one leg or an n-p pair, with contact resistances
 - Your own scattering mechanism in a few lines
 
 ![Aligned bands of a SiC particle in silicon, and the height of its barrier](https://raw.githubusercontent.com/ariahosseini/ThermoElectric/master/docs/images/readme_aligned_bands.png)

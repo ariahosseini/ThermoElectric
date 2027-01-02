@@ -790,8 +790,34 @@ def lorenz():
     save(fig, "lorenz")
 
 
+def hall_factor():
+    """Silicon against doping at 300 K, and GaAs against temperature from the full solution and with a relaxation time."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    n = np.logspace(19.3, 27, 45)
+    a.semilogx(n / 1e6, te.bulk_silicon_model().solve(300, n).hall_factor, color=BLUE, label="model")
+    a.plot([3.5e13, 1.1e14, 3.5e14, 1.6e15], [1.148, 1.144, 1.125, 1.095], "o", color=INK, ms=5, label="measured")   # Kirnas
+    for x, y in (([7e16, 1.5e17], 1.0), ([1e18, 1e19], 1.3), ([1e20, 5e20], 0.9)):              # del Alamo & Swanson, abstract
+        a.plot(x, [y, y], color=ORANGE, lw=5, alpha=0.7, solid_capstyle="butt",
+               label="dopant atoms per Hall electron, measured" if y == 1.0 else None)
+    a.axhline(1, color="#777777", lw=0.8)
+    a.set(xlabel=CM3, ylabel="Hall factor", title="n-type silicon, 300 K", ylim=(0.8, 1.6))
+    a.legend(fontsize=9, loc="upper left")
+
+    t, phonons = np.linspace(250, 400, 7), [te.PolarOpticalPhonons(), te.AcousticPhonons(), te.PiezoelectricPhonons()]
+    full = te.TransportModel(te.gallium_arsenide(), phonons)
+    single = te.TransportModel(te.gallium_arsenide(), te.CustomRate(lambda s: sum(m.rate(s) for m in phonons)))
+    b.plot(t, full.solve(t, 1e20).hall_factor, color=BLUE, label="Boltzmann equation solved over all energies")
+    b.plot(t, single.solve(t, 1e20).hall_factor, color=ORANGE, ls="--", label="every collision counted as a full loss")
+    b.plot([253, 272, 283, 305, 315, 320, 337, 348, 361, 368, 381, 388, 404],                     # Rode (1975)
+           [1.219, 1.207, 1.200, 1.185, 1.178, 1.171, 1.158, 1.146, 1.133, 1.123, 1.113, 1.106, 1.097], "o", color=INK, ms=5,
+           label="measured")
+    b.set(xlabel="Temperature (K)", ylabel="Hall factor", title="Pure GaAs", ylim=(1, 1.65))
+    b.legend(fontsize=9, loc="upper right")
+    save(fig, "hall_factor")
+
+
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
                  valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, medium_barriers, two_bands, lattice,
-                 doped_lattice, dense_pores, polar_phonons, compounds, grain_barriers):
+                 doped_lattice, dense_pores, polar_phonons, compounds, grain_barriers, hall_factor):
         draw()

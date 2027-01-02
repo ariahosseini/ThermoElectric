@@ -19,7 +19,7 @@ import numpy as np
 from scipy.optimize import brentq
 
 from .carriers import carrier_density, carrier_state
-from .constants import K_B
+from .constants import K_B, Q
 from .scattering.inclusions import SphericalInclusions
 from .transport import TransportModel, TransportResult
 
@@ -56,6 +56,24 @@ class TwoBandResult:
         """V/K."""
         e, h = self.electrons, self.holes
         return (e.conductivity * e.seebeck + h.conductivity * h.seebeck) / self.conductivity
+
+    @property
+    def hall_coefficient(self):
+        """Of both bands together in a weak magnetic field, m^3/C. Electrons count as negative and holes as positive."""
+        e, h = self.electrons, self.holes
+        both = e.hall_coefficient * e.conductivity ** 2 + h.hall_coefficient * h.conductivity ** 2
+        return both / self.conductivity ** 2
+
+    @property
+    def hall_mobility(self):
+        """Conductivity times the Hall coefficient, m^2/(V s)."""
+        return self.conductivity * np.abs(self.hall_coefficient)
+
+    @property
+    def hall_density(self):
+        """1 / (e R_H), 1/m^3. With both bands at work this is not the density of either."""
+        with np.errstate(divide="ignore"):
+            return 1 / (Q * np.abs(self.hall_coefficient))
 
     @property
     def power_factor(self):
@@ -157,10 +175,10 @@ class TwoBandModel:
     def solve(self, temperature, net_doping):
         """Coefficients for scalars or arrays of temperature (K) and net doping N_D - N_A (1/m^3, negative for p-type)."""
         t, doping = np.broadcast_arrays(np.asarray(temperature, float), np.asarray(net_doping, float))
-        out = np.empty((2, 6, t.size))
+        out = np.empty((2, 7, t.size))
         for i, (ti, di) in enumerate(zip(t.ravel(), doping.ravel())):
             for band, (model, s) in enumerate(zip((self.electrons, self.holes), self.states(ti, di))):
-                out[band, :, i] = (s.density, s.fermi_level, *model.coefficients(s))
+                out[band, :, i] = (s.density, s.fermi_level, *model._all_coefficients(s))
         both = [TransportResult(t.copy(), *(row.reshape(t.shape) for row in part)) for part in out]
         return TwoBandResult(*both, doping.copy(), np.vectorize(self.gap, otypes=[float])(t))
 

@@ -4,7 +4,7 @@ Transport of electrons and heat in bulk and nanostructured thermoelectric materi
 
 Give it a material, a carrier density and a list of scattering mechanisms. It solves the Boltzmann transport equation in the
 relaxation-time approximation and returns the conductivity, Seebeck coefficient, power factor, electronic thermal
-conductivity, Lorenz number and mobility.
+conductivity, Lorenz number, mobility and Hall factor.
 
 ```bash
 pip install "ThermoElectric[notebook]"
@@ -37,6 +37,7 @@ model.with_(particles).solve(600, 1e26).seebeck
 - Electrons and holes together, and inclusions that stop only the minority carriers
 - Energy filtering: the filtering valley of low barriers, and the upper bound with its best threshold
 - Barriers at grain boundaries, with tunnelling and with electrons that exchange energy with phonons between them
+- The Hall factor, which turns a measured Hall density into the true carrier density
 - Your own scattering mechanism in a few lines
 
 ![Aligned bands of a SiC particle in silicon, and the height of its barrier](https://raw.githubusercontent.com/ariahosseini/ThermoElectric/master/docs/images/readme_aligned_bands.png)

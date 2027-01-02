@@ -11,7 +11,7 @@ Transport of electrons and heat in bulk and nanostructured thermoelectric materi
 
 Give it a material, a carrier density and a list of scattering mechanisms. It solves the Boltzmann transport equation in
 the relaxation-time approximation and returns the conductivity, Seebeck coefficient, power factor, electronic thermal
-conductivity, Lorenz number and mobility. You can use it to
+conductivity, Lorenz number, mobility and [Hall factor](#hall-effect). You can use it to
 
 - interpret your own measurements, with a [notebook made to be adapted](ElectronTransport.ipynb),
 - find the best doping and the most that energy filtering could add,
@@ -191,6 +191,7 @@ size of the grains and the barrier at their boundaries. It ends with a checklist
 | Closely packed pores | `PorousLattice.transport`, `method="walk"` | electrons and phonons followed through the same square, hexagonal or fcc array, with ellipsoidal valleys for the electrons and an optional dead layer under the walls |
 | Volume taken by pores | `effective_medium` | factors for spheres, and for cylinders along and across |
 | Energy filtering | `ideal_filtering`, `best_threshold`, `PhenomenologicalFilter` | upper bound, or a constant extra rate |
+| [Hall effect](#hall-effect) | `hall_factor`, `hall_mobility`, `TransportModel.density_from_hall` | weak field, elongated valleys, polar phonons, electrons and holes together; turns a Hall density into the true one |
 | Fitting | `fit_conductivity` | fits the conductivity only, so the Seebeck coefficient stays a prediction |
 | Your own | `CustomRate` | any function that returns a rate |
 
@@ -273,7 +274,8 @@ $$
 
 Energies are counted from the conduction-band edge, so the underestimated band gap of density-functional theory does not enter.
 Dopants can precipitate and dissolve again as a sample is heated, so $n$ may change with temperature in a way that no simple
-formula gives. Use the measured value at each temperature. `te.io.smooth` smooths noisy data.
+formula gives. Use the measured value at each temperature. `te.io.smooth` smooths noisy data. A Hall density differs from the true
+one by the Hall factor, which the model can [calculate](#hall-effect).
 
 ![Measured carrier density and calculated Fermi level of silicon with SiC](docs/images/readme_fermi_level.png)
 
@@ -1096,6 +1098,40 @@ V² K⁻² in a metal. Other mechanisms can move it outside this range.
 At 300 K, the model gives 1.82 × 10⁻⁸ V² K⁻² at 10¹⁹ cm⁻³ and 2.28 × 10⁻⁸ at 10²¹. The electronic thermal conductivity is 0.9 W m⁻¹ K⁻¹
 at 10²⁰ cm⁻³, small against the lattice part of bulk silicon. In a nanostructure with a low lattice thermal conductivity, or at
 higher doping, it counts. The next section calculates the lattice part.
+
+### Hall effect
+
+Most carrier densities are measured with the Hall effect, as $n_H=1/(e|R_H|)$. This is not exactly the true density $n$. The two differ by the Hall factor $r_H$, which
+depends on the shape of the valleys and on how the lifetime changes with energy. The same factor separates the Hall mobility from the drift mobility $\mu$:
+
+$$
+n = r_H\thinspace n_H, \qquad \mu_H = r_H\thinspace\mu, \qquad
+r_H = \frac{\langle\tau^2\rangle}{\langle\tau\rangle^2}\enspace\frac{3K(K+2)}{(2K+1)^2}, \qquad K = \frac{m_l}{m_t}
+$$
+
+This textbook form holds for parabolic valleys with one lifetime, with averages weighted by $E\thinspace D(E)\thinspace(-\partial f/\partial E)$. The first factor is $3\pi/8=1.18$ for acoustic phonons and light doping, and 1 in a metal.
+The second is 0.87 for the long valleys of silicon.
+
+The package does not rely on this form. In a weak field, electrons that drift along one axis of a valley are turned towards another, and then collide as before. So the field acts as a second
+force, and the code solves the same Boltzmann equation once more with it. That covers nonparabolic bands, lifetimes that differ along and across the valley, and polar optical phonons, which have no lifetime.
+
+```python
+model = te.TransportModel(te.silicon(), [te.AcousticPhonons(), te.IntervalleyPhonons(), te.IonizedImpurities()])
+density = model.density_from_hall(temperature=300, hall_density=1e26)          # 0.87e26 per cubic metre
+result = model.solve(temperature=300, density=density)
+result.hall_factor, result.hall_mobility, result.hall_density                  # compare the mobility with a Hall measurement
+```
+
+![Hall factor of silicon against doping, and of GaAs against temperature](docs/images/readme_hall_factor.png)
+
+*Nothing is fitted. Left: circles from Kirnas et al. and right: circles from Rode (1975), both read from [arXiv:2101.06457](https://arxiv.org/abs/2101.06457). Orange: del Alamo & Swanson,
+[J. Appl. Phys. 57, 2314 (1985)](https://pubs.aip.org/aip/jap/article/57/6/2314/14837), drawn from the values in their abstract.*
+
+In GaAs, the full solution follows the measurement within 1 to 2 %, while a relaxation time gives 1.39 instead of 1.17 at 300 K. In silicon, the factor falls from 1.15 in pure crystals to 0.87 above 10²⁰ cm⁻³, the range
+of thermoelectric materials. Near 10¹⁸ to 10¹⁹ cm⁻³ the model stays well below the measured ratio of 1.3. That experiment compares the concentration of phosphorus with the Hall density, and up to a quarter of the
+phosphorus atoms keep their electron [near 2 × 10¹⁸ cm⁻³](https://doi.org/10.1063/1.2386934). This would explain most of the gap at that doping, but not at 10¹⁹. The model assumes that all dopants are ionized.
+
+`TwoBandResult` has the Hall coefficient of electrons and holes together. For your own table of a band, `TabulatedBand` takes a `hall_mass`, and `FullBand` calculates it from the energy surfaces.
 
 ### Heat carried by the lattice
 

@@ -14,7 +14,12 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | `AlignedInclusions`: dip or rim much thinner than an electron wavelength (a few nm) | the density of electrons there is approximate, and with it the barrier | repeat the calculation with other offsets and radii |
 | `AlignedInclusions`: band edge more than about one gap above the Fermi level | holes would collect, which are not included | keep trapped charge and acceptors below that point |
 | `AlignedInclusions`: light doping | the bending reaches far beyond the particle and overlaps with that of its neighbours | use it for heavily doped material |
-| Hall density | the Hall factor shifts it by 10 to 20 % | repeat the calculation at both ends of the range |
+| Hall density | it differs from the true density by the Hall factor, about 0.87 in n-type silicon above 10²⁰ cm⁻³ | convert it with `TransportModel.density_from_hall` |
+| Hall factor: n-type silicon with 10¹⁸–10¹⁹ cm⁻³ | 0.91 to 0.93, where 1.3 dopant atoms per Hall electron are measured. Dopants that are not ionized, which the model leaves out, explain only a part | trust the factor below 10¹⁷ and above 10²⁰ cm⁻³ |
+| Hall factor: impurities in ellipsoidal valleys | they scatter as in a spherical valley. Scattering on the ellipsoid, in the Born approximation, raises the factor in silicon by up to 0.05 | read the factor of doped silicon with this error |
+| Hall factor: holes in silicon | all bands share one lifetime at each energy. At 300 K the factor is 0.67 for light doping and 0.52 to 0.58 for 10¹⁹–10²⁰ cm⁻³, against 0.7 to 0.8 measured | use a measured factor for p-type silicon |
+| Hall factor: `TabulatedBand` without `hall_mass` | valleys are taken as spheres with the same number of states: 3 % off for the ellipsoids of silicon, useless for several bands at one energy | give `hall_mass`, or use a `FullBand` |
+| Hall factor: strong magnetic fields, grain barriers, `PorousLattice.transport` | not calculated. With `scaled`, pores keep the factor of the crystal between them | measure in a weak field (mobility times field far below 1) |
 | High temperature, light doping | the other band conducts too | use `TwoBandModel` |
 | `TwoBandModel` | electrons and holes do not scatter each other, and heavy doping does not narrow the gap, which gives too few minority carriers above about 10¹⁸ cm⁻³ | give a measured `gap` |
 | `silicon_holes` below room temperature | the 44 meV spin–orbit splitting is left out | use it from 300 K up |

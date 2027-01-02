@@ -163,8 +163,8 @@ without installing anything. Change three marked cells and run it:
    my_model.solve(data["temperature"][::10], data["density"][::10]).seebeck
    ```
 
-The notebook then predicts, fits, finds the best doping, tests nanostructures and estimates the uncertainty. It ends with a
-checklist to go through before you publish.
+The notebook then predicts, fits, finds the best doping, tests nanostructures and estimates the uncertainty. For a polycrystal, a fourth marked cell takes the
+size of the grains and the barrier at their boundaries. It ends with a checklist to go through before you publish.
 
 ## Models
 

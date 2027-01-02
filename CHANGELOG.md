@@ -16,6 +16,7 @@
 - `GrainLayer`: a thin layer between the grains, such as silicon without dopants, whose barrier follows from Poisson's equation at each temperature and doping. `align_layer` and
   `AlignedLayer` give its bands. They also describe trapped charge in heavily doped grains, where full depletion fails. `examples/grain_layers.py` compares six layers.
 - `PolycrystalModel.lifetimes`: the boundaries as a lifetime at each energy, for use in other Boltzmann codes.
+- Notebook: a section on barriers at grain boundaries. Enter your grain size and barrier, compare with your measurements, and map both.
 - `PhononSpectrum.with_dopants`: phonons scattered by dopant atoms and by free carriers, for the lattice thermal conductivity and $ZT$ of doped
   silicon and silicon-germanium. Also `with_carriers`, `with_point_defects`, `with_scattering` for a rate of your own, and `dopant_variance`.
 - `PolarOpticalPhonons`: Fröhlich scattering with screening and nonparabolic bands. These phonons have no relaxation time, so

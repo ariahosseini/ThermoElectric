@@ -6,16 +6,17 @@ import numpy as np
 
 import ThermoElectric as te
 
-LAYER = te.GrainBarrier(0.66, 0.7e-9)               # Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981)
+# barrier in phosphorus-doped films: Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981)
+HEIGHT, WIDTH = 0.66, 0.64e-9       # eV above the Fermi level, m
 
 
 def polycrystalline_silicon():
     """Phosphorus-doped films, Hall mobility at 300 K from Nano Express 2, 010037 (2021)."""
-    crystal = te.bulk_silicon_model()
+    crystal, layer = te.bulk_silicon_model(), lambda s: te.GrainBarrier(HEIGHT + float(s.fermi_level), WIDTH)
     print("electrons (1/cm3), grain (nm): mobility (cm2/Vs) measured; layer; grain size only; weak potential; no boundaries")
     for density, size, measured in ((8.1e25, 12e-9, 9.2), (2.4e26, 97e-9, 35.4)):
         bulk, known = crystal.solve(300, density).conductivity, te.datasets.silicon_mobility_fit(density) * 1e4
-        models = (te.PolycrystalModel(crystal, size, LAYER), crystal.with_(te.GrainBoundaries(size)),
+        models = (te.PolycrystalModel(crystal, size, layer), crystal.with_(te.GrainBoundaries(size)),
                   crystal.with_(te.BoundaryPotential(size, 0.045)))
         kept = [float(m.solve(300, density).conductivity / bulk) for m in models]
         print(f"{density / 1e6:.1e}, {size * 1e9:.0f}: {measured}; " + "; ".join(f"{x * known:.0f}" for x in (*kept, 1)))

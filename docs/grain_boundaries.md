@@ -505,7 +505,7 @@ More in [limits](limits.md).
   A. Popescu & P. M. Haney, [J. Appl. Phys. 115, 123701 (2014)](https://doi.org/10.1063/1.4869259).
 - Electrons from all directions at a weak boundary: A. F. Mayadas & M. Shatzkes, [Phys. Rev. B 1, 1382 (1970)](https://doi.org/10.1103/PhysRevB.1.1382).
 - Resistive surfaces without exchange: Yu. G. Gurevich et al., [Semiconductors 27, 566 (1993)](https://arxiv.org/abs/cond-mat/9706178).
-- Trapped charge at grain boundaries: J. Y. W. Seto, [J. Appl. Phys. 46, 5247 (1975)](https://doi.org/10.1063/1.321593). Band offset of amorphous silicon, 0.15 ± 0.04 eV: J. P. Kleider et al.,
-  [Appl. Phys. Lett. 92, 162101 (2008)](https://doi.org/10.1063/1.2907695).
+- Trapped charge at grain boundaries: J. Y. W. Seto, [J. Appl. Phys. 46, 5247 (1975)](https://doi.org/10.1063/1.321593). Band offset of amorphous silicon, 0.15 ± 0.07 eV: R. Varache et al.,
+  [J. Appl. Phys. 112, 123717 (2012)](https://doi.org/10.1063/1.4769736).
 - Minimum principles for the Boltzmann equation: J. M. Ziman, [Can. J. Phys. 34, 1256 (1956)](https://doi.org/10.1139/p56-139); D. Benin, [Phys. Rev. B 1, 2777 (1970)](https://doi.org/10.1103/PhysRevB.1.2777).
 - The same kind of equation for spin-up and spin-down electrons in magnetic layers: T. Valet & A. Fert, [Phys. Rev. B 48, 7099 (1993)](https://doi.org/10.1103/PhysRevB.48.7099).

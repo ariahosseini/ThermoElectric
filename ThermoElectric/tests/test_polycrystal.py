@@ -11,7 +11,7 @@ from ThermoElectric.constants import HBAR_J, K_B, M_E, Q
 
 SPHERE = te.EllipsoidalBand(0.3, 0.3, 1)
 SILICON = te.bulk_silicon_model()
-LAYER = te.GrainBarrier(0.66, 0.7e-9)                       # Mandurah, Saraswat & Kamins (1981), n-type polycrystalline silicon
+LAYER = te.GrainBarrier(0.66, 0.7e-9)                       # high and thin, as in polycrystalline silicon
 
 
 class Passes:
@@ -538,12 +538,16 @@ def test_lifetime_gives_the_conductivity_and_the_seebeck_coefficient(size):
 def test_measured_polycrystalline_silicon():
     """Hall mobility of phosphorus-doped films, Nano Express 2, 010037 (2021): 9.2 cm2/Vs as deposited, 35.4 annealed.
 
-    The crystals measure 12 nm and 97 nm. The barrier was fitted to other films in 1981. To test the boundaries alone, the model
-    gives the loss against a crystal, and the mobility of the crystal is measured.
+    The crystals measure 12 nm and 97 nm. Mandurah, Saraswat & Kamins (1981) fitted the barrier to other phosphorus-doped films:
+    0.66 eV above the Fermi level, 6.4 angstrom wide. To test the boundaries alone, the model gives the loss against a crystal,
+    and the mobility of the crystal is measured.
     """
-    for density, size, measured, low, high in ((8.1e25, 12e-9, 9.2, 1.4, 1.9), (2.4e26, 97e-9, 35.4, 1.0, 1.25)):
+    def layer(state):
+        return te.GrainBarrier(0.66 + float(state.fermi_level), 0.64e-9)
+
+    for density, size, measured, low, high in ((8.1e25, 12e-9, 9.2, 1.7, 2.2), (2.4e26, 97e-9, 35.4, 1.0, 1.3)):
         crystal = SILICON.solve(300, density).conductivity
-        kept = te.PolycrystalModel(SILICON, size, LAYER).solve(300, density).conductivity / crystal
+        kept = te.PolycrystalModel(SILICON, size, layer).solve(300, density).conductivity / crystal
         assert low < kept * te.datasets.silicon_mobility_fit(density) * 1e4 / measured < high
         # the size of the grains alone, or a weak potential, leave far too much
         simple = SILICON.with_(te.GrainBoundaries(size)).solve(300, density).conductivity / crystal

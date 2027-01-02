@@ -25,6 +25,9 @@
 - `SoftOpticalPhonons` and `SoftPhonon`: one soft transverse phonon that scatters electrons through their spin in nearly ferroelectric crystals such as
   PbTe. `examples/soft_phonons.py` calculates its strength from first principles, and shows that two soft phonons at once hardly matter there.
 - `PiezoelectricPhonons`: scattering by the field of acoustic phonons in crystals such as GaAs.
+- Hall effect in a weak field: `hall_coefficient`, `hall_factor`, `hall_mobility` and `hall_density` of every result of `TransportModel`, for elongated and nonparabolic valleys, and for polar
+  optical phonons, which have no relaxation time. `TransportModel.density_from_hall` turns a measured Hall density into the true density. `TwoBandResult` and `combine_bands` add
+  electrons and holes. `TabulatedBand` takes a `hall_mass`, and `FullBand` calculates it from the energy surfaces.
 - `PorousLattice`: lattice thermal conductivity of a crystal with pores of the shapes that also scatter electrons, and of films with holes,
   from a closed formula or from a random walk of phonons that solves the Boltzmann equation for a periodic array.
 - Closely packed pores: `PorousLattice(array="hexagonal")` and `"fcc"`, and `method="walk"` for `suppression` and `conductivity`, which follows phonons through the

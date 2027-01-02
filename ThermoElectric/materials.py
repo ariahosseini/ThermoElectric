@@ -169,8 +169,10 @@ def silicon(alpha=0.5):
 
 @lru_cache(maxsize=1)
 def _silicon_valence_band():
-    file = resources.files("ThermoElectric").joinpath("data", "si_pseudopotential", "valence_band.csv")
-    return TabulatedBand(*np.loadtxt(file, delimiter=",", skiprows=1).T)
+    data = resources.files("ThermoElectric").joinpath("data")
+    energy, dos, velocity = np.loadtxt(data.joinpath("si_pseudopotential", "valence_band.csv"), delimiter=",", skiprows=1).T
+    hall = np.loadtxt(data.joinpath("si_luttinger", "hall_mass.csv"), delimiter=",", skiprows=1).T
+    return TabulatedBand(energy, dos, velocity, hall_mass=np.interp(energy, *hall))
 
 
 def silicon_holes():
@@ -180,6 +182,9 @@ def silicon_holes():
     (1966), see ``examples/silicon_valence_band.py``. Spin-orbit coupling is left out, so use it from room temperature up.
     Phonons: acoustic potential 5.48 eV and optical coupling 10.45 eV/Angstrom at 62.08 meV, calculated from first principles
     by Li, Graziosi & Neophytou, Phys. Rev. B 104, 195201 (2021). Nothing is fitted.
+
+    The Hall effect depends on the curvature of the bands, where spin-orbit coupling counts also at 300 K. Its mass comes from the
+    k.p model with that coupling, see ``examples/silicon_hole_hall_mass.py``.
     """
     return Material(
         name="Si holes", band=_silicon_valence_band(), carrier="p", dielectric_constant=11.7, mass_density=2329.0,

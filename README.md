@@ -185,7 +185,7 @@ checklist to go through before you publish.
 | Inclusions on first-principles bands | `FullBand`, `SurfaceInclusions`, `transport_tensors` | any energy surface, from BoltzTraP2 or a table; barriers and wells of any height, or pores with rough walls; solved state by state |
 | Electrons and holes | `TwoBandModel`, `two_band_silicon` | charge neutrality at a given doping, bipolar heat, a separate barrier for each carrier |
 | Long pores, fixed orientation | `OrientedInclusions` | the same shapes turned one way, and long parallel pores; weak barriers or impenetrable, any direction of the current |
-| Grain boundaries as weak scatterers | `GrainBoundaries`, `BoundaryPotential` | mean free path, or a boundary potential |
+| Grain boundaries as weak scatterers | `BornBoundaries`, `GrainBoundaries`, `BoundaryPotential` | golden rule for thin layers on ellipsoidal valleys, mean free path, or discs with a decaying potential |
 | [Barriers at grain boundaries](docs/grain_boundaries.md) | `PolycrystalModel`, `GrainBarrier`, `GrainLayer` | grains and barriers in series: tunnelling, trapped charge, thin layers with a barrier from Poisson's equation, partly covered boundaries, and electrons that exchange energy with phonons in between |
 | Lattice thermal conductivity | `PorousLattice`, `silicon_phonons`, `silicon_germanium_phonons` | first-principles phonons, scattered by dopants, free carriers and grains; closed formula or random walk around pores and through films |
 | Closely packed pores | `PorousLattice.transport`, `method="walk"` | electrons and phonons followed through the same square, hexagonal or fcc array, with ellipsoidal valleys for the electrons and an optional dead layer under the walls |
@@ -914,7 +914,36 @@ $$
 M = 4\pi U_g\thinspace \frac{z_0}{1+(q_zz_0)^2}\enspace r_0^2\enspace \frac{J_1(q_rr_0)}{q_rr_0}
 $$
 
-Both treat a boundary as one more weak scatterer inside the crystal. That fits boundaries that let most electrons pass.
+`BornBoundaries` applies the golden rule of [weak inclusions](#pores-and-inclusions) to a layer that covers the whole boundary. A flat layer keeps the momentum along itself, so an electron passes
+or flies straight back, with the velocity $v_n$ across the layer reversed. For a layer of height $U$ and width $w$, the golden rule gives the probability of the latter,
+
+$$
+R = \left(\frac{Uw}{\hbar v_n}\right)^2\left[\frac{\sin(qw/2)}{qw/2}\right]^2
+$$
+
+where $q$ is the change of the wave vector, $2mv_n/\hbar$ in a parabolic band. An electron meets $|v_n|/L$ boundaries per second and loses $2v_n$ at each reflection, so that
+
+$$
+\frac1{\tau_b} = \frac{\left\langle v_n^2\enspace 2|v_n|R/L\right\rangle}{\left\langle v_n^2\right\rangle} \enspace\longrightarrow\enspace \frac{3}{L}\thinspace\frac{(Uw)^2}{\hbar^2v} \enspace\text{ for thin layers in a spherical valley}
+$$
+
+The averages run over the directions of flight and, for ellipsoidal valleys, over all orientations of the boundary. `BornBoundaries` takes the same `GrainBarrier` or `GrainLayer` as the next section.
+
+![Probability of reflection, lifetime from the boundaries, and map of the golden rule against the exact rate over width and height](docs/images/grain_golden_rule.png)
+
+*Spherical valley with 0.26 electron masses. Left and middle: barriers of 0.15 eV that are 5 and 0.5 nm wide. Dotted: electrons that arrive from random directions, as in the next section.*
+
+**Where it holds.** $U$ has to stay well below $\hbar^2/mw^2$. At a quarter of that height, the rate is 5 to 13 % too low, at half of it about 20 %, and a warning tells you. For this mass, a quarter
+means 0.3 eV for a width of 0.5 nm, 0.07 eV for 1 nm and only 3 meV for 5 nm. Thicker or higher barriers need the next section.
+
+```python
+crystal = te.bulk_silicon_model()
+thin = te.BornBoundaries(grain_size=20e-9, barrier=te.GrainBarrier(height=0.15, width=0.5e-9))
+crystal.with_(thin).solve(temperature=500, density=1e26).conductivity           # 6 % below the crystal
+thin.strength(crystal.state(500, 1e26))                                         # 0.17; must be well below 1
+```
+
+All three classes treat a boundary as one more weak scatterer inside the crystal. That fits boundaries that let most electrons pass. [More on the golden rule](docs/grain_boundaries.md#weak-barriers-the-golden-rule).
 
 ### Barriers at grain boundaries
 

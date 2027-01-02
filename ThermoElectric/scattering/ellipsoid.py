@@ -45,6 +45,14 @@ def cubic_average(band, along, across):
     return (a * along + b * across) / (a + b)
 
 
+def normal_masses(band, order=8):
+    """Inverse mass across a boundary for boundaries of all orientations, and the flux that each one receives."""
+    c, w = leggauss(2 * order)
+    c, w = c[order:], w[order:]
+    inverse = c ** 2 / band.longitudinal_mass + (1 - c ** 2) / band.transverse_mass
+    return inverse, w * np.sqrt(inverse)
+
+
 # ------------------------------------------------------------------ Born approximation
 def born_rates(mean_square_element, band, energy, order=48):
     """Rates along and across the valley per scatterer density, m^3/s, in the Born approximation.

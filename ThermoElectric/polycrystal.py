@@ -35,6 +35,7 @@ from numpy.polynomial.legendre import leggauss
 from .bands import EllipsoidalBand
 from .constants import EPS_0, HBAR_J, M_E, Q
 from .electrostatics import AlignedLayer, align_layer
+from .scattering.ellipsoid import normal_masses
 from .transport import TransportModel, TransportResult, coefficients
 
 STEP = 5                    # every fifth point of the energy grid is enough here: 401 of 2001
@@ -126,7 +127,7 @@ class GrainBarrier:
         share, weight = (node + 1) / 2, weight / 2              # share of the energy in the motion across, even over the flux
         total = _gamma(band, e)[:, None]
         along = total * (1 - share)                             # part in the motion along the boundary, which is conserved
-        inverse, flux = _normal_mass(band)
+        inverse, flux = normal_masses(band)
         passed = np.zeros(e.size)
         for one, part in zip(inverse, flux / flux.sum()):
             scale = 2 * M_E * Q / (one * HBAR_J ** 2)           # k^2 per eV for the mass across the boundary
@@ -248,17 +249,9 @@ def _gamma(band, energy):
     return e * (1 + band.alpha * e)
 
 
-def _normal_mass(band, order=8):
-    """Inverse mass across a boundary for boundaries of all orientations, and the flux that each one receives."""
-    c, w = leggauss(2 * order)
-    c, w = c[order:], w[order:]
-    inverse = c ** 2 / band.longitudinal_mass + (1 - c ** 2) / band.transverse_mass
-    return inverse, w * np.sqrt(inverse)
-
-
 def _normal_speed(band):
     """Mean speed across a boundary, over half the rms speed; 1 for a spherical valley."""
-    return _normal_mass(band)[1].sum() * np.sqrt(band.conductivity_mass) if isinstance(band, EllipsoidalBand) else 1.0
+    return normal_masses(band)[1].sum() * np.sqrt(band.conductivity_mass) if isinstance(band, EllipsoidalBand) else 1.0
 
 
 @dataclass(frozen=True)
@@ -347,7 +340,8 @@ class PolycrystalModel:
     Parameters
     ----------
     model : TransportModel
-        The crystal inside the grains. Leave ``GrainBoundaries`` and ``BoundaryPotential`` out, or the boundaries count twice.
+        The crystal inside the grains. Leave ``GrainBoundaries``, ``BornBoundaries`` and ``BoundaryPotential``
+        out, or the boundaries count twice.
     grain_size : float
         Mean distance between two boundaries along the current, from the middle of one barrier to the middle of the next, m.
     boundary : GrainBarrier, GrainLayer or callable

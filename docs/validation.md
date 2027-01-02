@@ -140,8 +140,8 @@ To test the boundaries alone, each model gives the loss against a crystal, and t
 
 | Electrons, grains | Measured | `PolycrystalModel` | `GrainBoundaries` | `BoundaryPotential`, 45 meV | Crystal |
 |---|---|---|---|---|---|
-| 8.1 × 10¹⁹ cm⁻³, 12 nm, as deposited | 9.2 | 15 | 54 | 64 | 76 |
-| 2.4 × 10²⁰ cm⁻³, 97 nm, annealed | 35.4 | 40 | 52 | 54 | 55 |
+| 8.1 × 10¹⁹ cm⁻³, 12 nm, as deposited | 9.2 | 16 | 54 | 64 | 76 |
+| 2.4 × 10²⁰ cm⁻³, 97 nm, annealed | 35.4 | 41 | 52 | 54 | 55 |
 
 X-ray diffraction gives 97 nm along one direction of the annealed film and 639 nm along another; with 639 nm the model gives 52. Films with grains as small as 12 nm also contain disordered silicon, which the
 model leaves out.
@@ -176,9 +176,9 @@ The table gives rms differences for heating, with the calculated barrier (offset
 
 | Distance between barriers | Mean free path 2.5 nm: σ, S | Impurity rate × 3.4: σ, S |
 |---|---|---|
-| 30 nm | 26 %, 2 % | 26 %, 12 % |
-| 88 nm, the size of the crystallites | 8 %, 17 % | 11 %, 5 % |
-| 480 nm, closed layers that use up 5 % of the volume | 29 %, 24 % | 31 %, 10 % |
+| 30 nm | 24 %, 2 % | 24 %, 13 % |
+| 88 nm, the size of the crystallites | 9 %, 17 % | 13 %, 5 % |
+| 480 nm, closed layers that use up 5 % of the volume | 29 %, 24 % | 32 %, 10 % |
 
 The barrier still moves both quantities the right way. At the boundaries of the crystallites it explains the measurements with the second model of the silicon, and the conductivity with the
 first. Electrons collide inside the barrier as often as in silicon here, which is a guess for SiC; without these collisions, the conductivity at 88 nm would be 16 % and 22 % off. Closed layers
@@ -424,10 +424,10 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Soft optical phonons | closed form for a round valley, within 0.1 %; 4 × 4 matrices of the two-band model in elongated valleys, within 0.5 % |
 | Piezoelectric phonons | formula and constants of Wolfe et al. (1970), within 0.1 %; direct integration over angles with screening |
 | Phonons scattered by carriers and dopants | closed form for a spherical parabolic valley (Ziman); sum over electron states in the six ellipsoidal valleys; Rayleigh limit for point defects |
-| Barriers at grain boundaries | textbook formula for a flat barrier; classical limit of a wide one; Landauer prefactor 4/3 of [arXiv:0908.2252](https://arxiv.org/abs/0908.2252); ideal filtering without exchange of energy; the energy that phonons carry away at each energy; a grid of energies on which no phonon falls between two points, within 0.1 %; one resistance per boundary in wide grains; the Boltzmann equation solved for all positions, directions and energies, within 4 % (conductivity) and 2 % (Seebeck) |
+| Barriers at grain boundaries | textbook formula for a flat barrier; classical limit of a wide one; Landauer prefactor 4/3 of [arXiv:0908.2252](https://arxiv.org/abs/0908.2252); ideal filtering without exchange of energy; the energy that phonons carry away at each energy; a grid of energies on which no phonon falls between two points, within 0.1 %; one resistance per boundary in wide grains; the golden rule as the limit of weak barriers, within 0.2 %; the Boltzmann equation at one energy for all positions and directions, within 0.3 %; the same with exchange of energy, within 2.5 % (conductivity) and 1.5 % (Seebeck) if all directions pass equally, and 3 % and 4 % for a barrier of 5 nm; the wave equation for electrons that collide inside the barrier, within 10 % |
 | `BoundaryPotential` | long-wavelength limit; for wide discs the closed form of a layer with the same potential, within 1.5 % once the edges are extrapolated away |
 | `BornBoundaries` | closed form for a rectangular barrier; wide plates in `OrientedInclusions`, with edges extrapolated away, within 1.5 %; wave equation for weak and for thin barriers, within 1 %; Boltzmann equation for all directions, within 3 % for weak barriers, and the limits 3/2 (Mayadas & Shatzkes) and 4/3 (Landauer) of that solution |
-| `PolycrystalModel.lifetimes` | the closed formula without exchange; conductivity and Seebeck coefficient of the full equation; the direct solution of the Boltzmann equation with exchange, within 14 % while the lifetime changes by more than a factor of 100 |
+| `PolycrystalModel.lifetimes` | the closed formula without exchange; conductivity and Seebeck coefficient of the full equation; the direct solution of the Boltzmann equation with exchange, within 12 % while the lifetime changes by more than a factor of 100 |
 | `GrainLayer`, `align_layer` | first integral of Poisson's equation, within 0.2 %; full depletion for light doping; a rectangular barrier where few electrons bend the bands; no barrier in a layer like the grains; the wave equation with collisions in the calculated barrier, within 6 % |
 | Closely packed pores | Fourier's law on a grid; porosity at which pores touch; two independent random walks; Fuchs–Sondheimer solution for films up to 100 thicknesses of mean free path; electrons in ellipsoidal valleys against the rates of `OrientedInclusions`; electrons between large pores against measured films ([arXiv:2010.01232](https://arxiv.org/abs/2010.01232)) |
 | Lattice conductivity with pores | Fourier's law for large pores (exact strength of a square and a triangle); first correction by far walls, integrated over directions; random walk against the Fuchs–Sondheimer solution for films; the comparisons above |

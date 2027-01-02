@@ -139,7 +139,7 @@ def test_waves_agree_with_partial_waves_on_an_ellipsoid(mesh, barrier, energy):
     surface = mesh.surface(energy)
     found = momentum_loss(surface, scattering_strength(mesh, surface, "sphere", (4e-9,), barrier))
     along, across = sphere_rates(ELLIPSOID, 4e-9, barrier, np.array([energy]), None)[:, 0]
-    assert found == pytest.approx([along, across, across], rel=0.045)
+    assert found == pytest.approx([along, across, across], rel=0.045, abs=0)
 
 
 def test_waves_at_a_weak_barrier_agree_with_the_golden_rule_for_cylinders(mesh):
@@ -147,7 +147,7 @@ def test_waves_at_a_weak_barrier_agree_with_the_golden_rule_for_cylinders(mesh):
     found = momentum_loss(surface, scattering_strength(mesh, surface, *size, 0.002))
     element = te.BornInclusions(*size, 0.05, 0.002).mean_square_element
     along, across = born_rates(element, ELLIPSOID, np.array([0.1]))[:, 0]
-    assert found == pytest.approx([along, across, across], rel=0.05)
+    assert found == pytest.approx([along, across, across], rel=0.05, abs=0)
 
 
 def test_waves_in_a_transport_model(mesh):

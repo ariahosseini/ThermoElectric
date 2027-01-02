@@ -7,6 +7,8 @@
 - `PolycrystalModel` and `GrainBarrier`: grains in series with barriers at their boundaries, including tunnelling, trapped charge, partly covered boundaries,
   electrons that collide inside the barrier, and electrons that exchange energy with phonons between two barriers. `examples/grain_barriers.py` compares them with measurements. A mechanism of your own can
   define `exchange` to take part.
+- `PolycrystalModel(directions="all")`, the default: the conductance of a boundary from the Boltzmann equation for all directions of flight, which holds for weak and for strong barriers.
+  `directions="random"` takes the textbook formula. `GrainBarrier.transmission_by_direction` gives the probability to pass for each direction. `examples/grain_boundary_directions.py` compares both with a direct solution.
 - `PolycrystalModel.equation` and `GrainEquation`: the matrices behind the result, the two limits that bound the conductivity, and the current at each energy and
   position in a grain. A new page, [barriers at grain boundaries in detail](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/grain_boundaries.md), derives the equation and maps its results.
 - `BornBoundaries` and `born_reflection`: the golden rule for thin layers at grain boundaries, as for weak inclusions, on ellipsoidal valleys. `examples/grain_boundary_golden_rule.py`

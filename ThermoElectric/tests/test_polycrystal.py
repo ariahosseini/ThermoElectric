@@ -78,13 +78,16 @@ def passes_with_collisions(energy, potential, step, path):
 
     An electron that collides starts again from the same place in a random direction. The level width follows from the waves
     themselves (self-consistent Born approximation), which conserves the current. The crystal has the band ``SPHERE``.
+    Also returns a matrix: what leaves the barrier in each direction on one side, if as much as arrives there is missing on the
+    other side. The directions are those of ``polycrystal._flights``.
     """
     unit, n = HBAR_J ** 2 / (2 * 0.3 * M_E * Q) * 1e18, potential.size
     hop = unit / step ** 2
     node, weight = np.polynomial.legendre.leggauss(48)
     node, weight = (node + 1) / 2, weight / 2
-    along = np.r_[energy * node, energy + 1.5 * node ** 2]                  # energy of the motion along the barrier: open, closed
-    weight = np.r_[energy * weight, 3 * weight * node]
+    cosine, part, *_ = polycrystal._flights(0.3, 0.3)
+    along = np.r_[energy * (1 - cosine ** 2), energy + 1.5 * node ** 2]     # energy of the motion along the barrier: open, closed
+    weight = np.r_[energy * 2 * cosine * part, 3 * weight * node]
     phase = np.arccos(1 - (energy - along) / (2 * hop) + 0j)
     lead = -hop * np.exp(1j * np.where(phase.imag < 0, -phase, phase))
     entry = np.where(along < energy, -2 * lead.imag, 0)
@@ -101,7 +104,12 @@ def passes_with_collisions(energy, potential, step, path):
     again = strength * np.einsum("e,eij->ij", weight, reach) * level[:, None] / level
     left, right = (strength * np.einsum("e,ei->i", weight * entry, reach[:, i]) / level for i in (0, -1))
     np.testing.assert_allclose(again.sum(axis=0) + left + right, 1, atol=1e-4)
-    return (weight * entry ** 2 @ reach[:, 0, -1]) / energy + right @ np.linalg.solve(np.eye(n) - again, first)
+    passed = (weight * entry ** 2 @ reach[:, 0, -1]) / energy + right @ np.linalg.solve(np.eye(n) - again, first)
+    hit = (entry[:, None] * reach[:, 0] * level)[:cosine.size]                                # first collision at each place
+    through = (entry ** 2 * reach[:, 0, -1])[:cosine.size]
+    filled = strength * (weight[:cosine.size, None] * hit).T / level[:, None] ** 2
+    filled = np.linalg.solve(np.eye(n) - again.T, filled - filled[::-1])
+    return passed, np.diag(1 - 2 * through - hit.sum(axis=1)) + hit @ filled
 
 
 def interface(barrier, path, potential, step, level):
@@ -113,7 +121,7 @@ def interface(barrier, path, potential, step, level):
     slices, thickness = barrier.profile()
     added += 3 / 4 * thickness / (path * 1e-9) * (e[:, None] > slices).sum(axis=1)
     alone, model = barrier.transmission(SPHERE, e), barrier.transmission(SPHERE, e, added=added)
-    exact = np.array([passes_with_collisions(y, potential, step, path) for y in e])
+    exact = np.array([passes_with_collisions(y, potential, step, path)[0] for y in e])
     weight = e / np.cosh((e - level) / (2 * 0.043)) ** 2                                              # 500 K
     return ((k.sum(), k @ e / k.sum()) for k in (weight * t / (1 - t) for t in (alone, model, exact)))
 
@@ -140,6 +148,24 @@ def test_collisions_inside_a_calculated_barrier(layer, density, path):
     (_, _), (g1, u1), (g, u) = interface(barrier, path, np.r_[half[::-1], half], joined * thickness * 1e9, state.fermi_level)
     assert g1 == pytest.approx(g, rel=0.07)
     assert u1 == pytest.approx(u, abs=0.008)
+
+
+@pytest.mark.parametrize("height, width, path, shape", [(0.15, 5, 3, "rectangular"), (0.2, 8, 5, "rectangular"),
+                                                        (0.04, 5, 8, "rectangular"), (0.15, 8, 4, "depletion")])
+def test_collisions_inside_the_barrier_for_all_directions(height, width, path, shape):
+    """Between thick crystals where electrons collide too. The collisions inside mix the directions of those that arrive."""
+    model = te.TransportModel(te.Material("test", SPHERE, 12.0), te.GrainBoundaries(path * 1e-9))
+    eq = te.PolycrystalModel(model, 200e-9, te.GrainBarrier(height, width * 1e-9, shape)).equation(500, 1e25)
+    speed, k = polycrystal._flights(0.3, 0.3)[3::2]
+    kx, exact, ours = np.outer(speed, k), 0, 0
+    for i in np.searchsorted(eq.energy, np.linspace(height + 0.01, height + 0.25, 8)):
+        _, out = passes_with_collisions(eq.energy[i], *steps(height, width, shape), path)
+        system = np.c_[1 - out.sum(axis=1), 1 / (1 - kx) - out @ (1 / (1 + kx))]                  # out @ psi(x) = psi(-x)
+        largest = np.abs(system).max(axis=0)
+        level = np.linalg.solve(system / largest, speed + out @ speed)[0] / largest[0]
+        exact += eq.grain[i] / (2 * level * path)
+        ours += eq.grain[i] / (eq.grain[i] / eq.boundary[i] * 1e9 + width)        # the grain reaches to the middle of the barrier
+    assert ours == pytest.approx(exact, rel=0.1)
 
 
 def test_collisions_change_only_thick_barriers():
@@ -177,8 +203,8 @@ def test_undoped_layer():
     crystal = SILICON.solve(500, 3e26)
     solve = lambda layer: te.PolycrystalModel(SILICON, 100e-9, layer).solve(500, 3e26)
     r = solve(clean)
-    assert r.conductivity / crystal.conductivity == pytest.approx(0.528, abs=0.002)
-    assert r.seebeck / crystal.seebeck == pytest.approx(1.298, abs=0.004)
+    assert r.conductivity / crystal.conductivity == pytest.approx(0.553, abs=0.002)
+    assert r.seebeck / crystal.seebeck == pytest.approx(1.305, abs=0.004)
     assert 0.9 * r.conductivity < solve(same).conductivity < r.conductivity              # dopants in the layer cost a little more
     everything = te.GrainLayer(5e-9, scattering=SILICON.scattering)
     assert solve(everything).conductivity == pytest.approx(solve(same).conductivity, rel=1e-3)
@@ -210,11 +236,11 @@ def test_no_barrier_gives_the_crystal():
 
 
 def test_landauer_prefactor():
-    """Without energy exchange 1/path = 1/bulk path + (4/3) (1 - T)/(T L), the Landauer result of arXiv:0908.2252."""
+    """Electrons in random directions, without energy exchange: 1/path = 1/bulk path + (4/3) (1 - T)/(T L), arXiv:0908.2252."""
     path, size, passed = 10e-9, 40e-9, 0.3
     material = te.Material("test", SPHERE, 12.0)
     model = te.TransportModel(material, te.GrainBoundaries(path))
-    r = te.PolycrystalModel(model, size, Passes(lambda e: passed)).solve(300, 1e25)
+    r = te.PolycrystalModel(model, size, Passes(lambda e: passed), directions="random").solve(300, 1e25)
     expected = 1 / (1 + 4 / 3 * path * (1 - passed) / (passed * size))
     assert r.conductivity / model.solve(300, 1e25).conductivity == pytest.approx(expected, rel=1e-4)
 
@@ -239,7 +265,7 @@ def test_wide_grains_keep_their_seebeck_coefficient():
     # the resistance of one boundary no longer depends on the size of the grain
     wider = te.PolycrystalModel(SILICON, 6e-6, barrier).solve(500, 3e26)
     extra = [L * (1 / x.conductivity - 1 / bulk.conductivity) for L, x in ((3e-6, r), (6e-6, wider))]
-    assert extra[0] == pytest.approx(extra[1], rel=0.02)
+    assert extra[0] == pytest.approx(extra[1], rel=0.02, abs=0)
 
 
 @pytest.mark.parametrize("size", [10e-9, 100e-9, 2e-6])
@@ -316,8 +342,9 @@ def angles_and_energies(model, size, passed, temperature, density, phonon, cells
                         frozen=False, lifetimes=False):
     """Conductivity and Seebeck coefficient from the Boltzmann equation on a grid of positions, directions and energies.
 
-    Nothing is averaged over directions. ``passed`` depends on the energy only. With ``frozen``, electrons collide as often but
-    keep their energy. Above 200 nm the result needs more ``cells``: 640 are enough up to 700 nm.
+    Nothing is averaged over directions. ``passed`` is a function of the energy, or a barrier that lets fewer electrons pass the
+    flatter they arrive. With ``frozen``, electrons collide as often but keep their energy. Above 200 nm the result needs more
+    ``cells``: 640 are enough up to 700 nm.
     With ``lifetimes``, the function returns the energies and the lifetime of the boundaries at each of them.
     """
     state = model.state(temperature, density)
@@ -338,7 +365,11 @@ def angles_and_energies(model, size, passed, temperature, density, phonon, cells
     width = np.diff(size * (1 + np.sin(np.pi * (np.linspace(0, 1, cells + 1) - 0.5))) / 2)
     fade = np.exp(-(total / speed)[:, None, None] * width / x[:, None])
     mean = (1 - fade) / ((total / speed)[:, None, None] * width / x[:, None])
-    go, back = passed(energy)[:, None], 1 - passed(energy)[:, None]
+    if isinstance(passed, te.GrainBarrier):
+        go = passed.transmission_by_direction(SPHERE, energy, x, [1 / SPHERE.longitudinal_mass])[:, 0]
+    else:
+        go = passed(energy)[:, None]
+    back = 1 - go
 
     def fly(phi, force):
         source = ((elastic[:, None] * phi + exchange @ phi) / total[:, None])[:, None, :]
@@ -427,7 +458,8 @@ def test_exchange_on_a_grid_that_phonons_connect_exactly(size, height):
         exchange[i, j] += sign * moved
     eq = te.GrainEquation(energy, energy - state.fermi_level, np.ones(energy.size), grain, boundary, exchange, size)
     exact = eq.response().sum() / eq.response("none").sum()
-    ours = [te.PolycrystalModel(model, size, Passes(passed), x).solve(500, 3e25).conductivity for x in (True, False)]
+    ours = [te.PolycrystalModel(model, size, Passes(passed), x, directions="random").solve(500, 3e25).conductivity
+            for x in (True, False)]
     assert exact > 1.15
     assert ours[0] / ours[1] == pytest.approx(exact, rel=1e-3)
 
@@ -448,20 +480,33 @@ def test_against_a_solution_with_angles(size):
     model, passed = one_phonon_model(phonon), smooth_step(0.15)
     r = te.PolycrystalModel(model, size, Passes(passed)).solve(500, 3e25)
     sigma, seebeck = angles_and_energies(model, size, passed, 500, 3e25, phonon)
-    assert r.conductivity == pytest.approx(sigma, rel=0.04)
-    assert r.seebeck == pytest.approx(seebeck, rel=0.02)
+    assert r.conductivity == pytest.approx(sigma, rel=0.025)
+    assert r.seebeck == pytest.approx(seebeck, rel=0.015)
+
+
+@pytest.mark.parametrize("width, size, sigma_off, seebeck_off", [(0.5e-9, 20e-9, 0.005, 0.005), (5e-9, 80e-9, 0.03, 0.04)])
+def test_all_directions_against_a_solution_with_angles(width, size, sigma_off, seebeck_off):
+    """Barriers that stop mainly electrons which fly almost along them. The mean free path is 30 nm."""
+    model, barrier, where = one_phonon_model(0.06), te.GrainBarrier(0.15, width), (500, 3e25)
+    sigma, seebeck = angles_and_energies(model, size, barrier, *where, 0.06, order=24)
+    ours, random = (te.PolycrystalModel(model, size, barrier, barrier_collisions=False, directions=x).solve(*where)
+                    for x in ("all", "random"))
+    assert ours.conductivity == pytest.approx(sigma, rel=sigma_off)
+    assert ours.seebeck == pytest.approx(seebeck, rel=seebeck_off)
+    assert random.conductivity < 0.92 * sigma
 
 
 # ---------------------------------------------------------------- the boundaries as a scattering rate
 def test_lifetime_without_exchange():
-    """1/tau = (4/3) (v/L) (1 - T)/T: a boundary is one more rate at each energy. It grows with the distance L."""
+    """Random directions give 1/tau = (4/3) (v/L) (1 - T)/T: a boundary is one more rate at each energy."""
     model, passed = one_phonon_model(0.06), smooth_step(0.15)
     for size in (50e-9, 100e-9):
-        energy, crystal, boundary = te.PolycrystalModel(model, size, Passes(passed), energy_exchange=False).lifetimes(500, 3e25)
+        grains = te.PolycrystalModel(model, size, Passes(passed), energy_exchange=False, directions="random")
+        energy, crystal, boundary = grains.lifetimes(500, 3e25)
         rate = 4 / 3 * SPHERE.velocity(energy) / size * (1 - passed(energy)) / passed(energy)
-        assert boundary == pytest.approx(1 / rate, rel=1e-4)
+        assert boundary == pytest.approx(1 / rate, rel=1e-4, abs=0)
         state = model.state(500, 3e25)
-        assert crystal == pytest.approx(np.interp(energy, state.energy, model.lifetime(state)))
+        assert crystal == pytest.approx(np.interp(energy, state.energy, model.lifetime(state)), abs=0)
 
 
 def test_lifetime_against_a_solution_with_angles():
@@ -471,7 +516,7 @@ def test_lifetime_against_a_solution_with_angles():
     where, _, ours = te.PolycrystalModel(model, size, Passes(passed)).lifetimes(500, 3e25)
     here = (energy > 0.05) & (energy < 0.4)
     assert direct[here].max() > 100 * direct[here].min()
-    assert np.exp(np.interp(energy, where, np.log(ours)))[here] == pytest.approx(direct[here], rel=0.14)
+    assert np.exp(np.interp(energy, where, np.log(ours)))[here] == pytest.approx(direct[here], rel=0.12, abs=0)
 
 
 @pytest.mark.parametrize("size", [20e-9, 100e-9])

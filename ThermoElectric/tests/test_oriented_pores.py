@@ -88,7 +88,7 @@ def test_lifetime_is_the_surface_integral_of_the_paper(shape, dimensions):
         cosine = final @ k / (np.linalg.norm(final, axis=-1) * np.linalg.norm(k))
         element = np.abs(paper(shape, k - final)) ** 2
         rate = pores.number / (4 * np.pi ** 2 * HBAR) * np.sum(element / slope * (1 - cosine) * surface)
-        assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-3)
+        assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-3, abs=0)
 
 
 @pytest.mark.parametrize("shape,dimensions", SHAPES[1:])
@@ -105,7 +105,7 @@ def test_lifetime_of_long_pores_is_a_line_integral(shape, dimensions):
     cosine = final @ k / (np.linalg.norm(final, axis=1) * np.linalg.norm(k))
     element = np.abs(paper("long " + shape, k - final + [0, 0, 1e-9])) ** 2
     rate = pores.number / (2 * np.pi * HBAR) * np.sum(element / slope * (1 - cosine) * line)
-    assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-5)
+    assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-5, abs=0)
 
 
 @pytest.mark.parametrize("shape,dimensions", SHAPES)
@@ -158,7 +158,7 @@ def test_impenetrable_pores_of_random_orientation(shape, dimensions):
     exact = {"sphere": 4 * np.pi * R ** 2, "box": 2 * (LX * LY + LY * LZ + LX * LZ), "cylinder": 2 * np.pi * R * (R + LZ),
              "prism": LX * LY + (LX + 2 * np.hypot(LX / 2, LY)) * LZ,
              "right prism": LX * LY + (LX + LY + np.hypot(LX, LY)) * LZ}[shape]
-    assert surface == pytest.approx(exact, rel=1e-4)
+    assert surface == pytest.approx(exact, rel=1e-4, abs=0)
     expected = te.ConvexPores(pores.volume / exact, 0.05, valley="sphere").rate(s)
     np.testing.assert_allclose(pores.valley_rates(s).mean((0, 1)), expected, rtol=1e-4)
 

@@ -314,12 +314,12 @@ def temperature():
 
 def assumption(job):
     """One row of the table: 100 nm and 3e20 cm-3 against that crystal, and the best case over spacing and doping."""
-    height, width, kelvin, impurities, collide = job
+    height, width, kelvin, impurities, collide, directions = job
     crystal, barrier = te.bulk_silicon_model(empirical_factor=impurities), te.GrainBarrier(height * 1e-3, width * 1e-9)
     size, density = np.geomspace(15, 1000, 12), np.array([0.3, 0.5, 0.7, 1, 1.5, 2, 3, 4, 5]) * 1e26
     bulk, best, here = crystal.solve(kelvin, density), [], None
     for i, n in enumerate(density):
-        eq = te.PolycrystalModel(crystal, 1e-7, barrier, barrier_collisions=collide).equation(kelvin, n)
+        eq = te.PolycrystalModel(crystal, 1e-7, barrier, barrier_collisions=collide, directions=directions).equation(kelvin, n)
         values = np.array([[coefficients(dataclasses.replace(eq, size=x * 1e-9).response(c), eq.excess, kelvin)
                             for c in ("phonons", "none")] for x in (100, *size)])
         power = values[..., 0] * values[..., 1] ** 2
@@ -332,10 +332,11 @@ def assumption(job):
 
 def assumptions():
     """Print how the results depend on the choices made. Values without exchange are in brackets."""
-    names = "height (meV)", "width (nm)", "temperature (K)", "impurity rate", "collisions in the barrier"
-    jobs = [(150, 5, 500, 1, True), (100, 5, 500, 1, True), (200, 5, 500, 1, True),
-            (150, 3, 500, 1, True), (150, 8, 500, 1, True), (150, 5, 300, 1, True),
-            (150, 5, 800, 1, True), (150, 5, 500, 2, True), (150, 5, 500, 1, False)]
+    names = "height (meV)", "width (nm)", "temperature (K)", "impurity rate", "collisions in the barrier", "directions"
+    jobs = [(150, 5, 500, 1, True, "all"), (100, 5, 500, 1, True, "all"), (200, 5, 500, 1, True, "all"),
+            (150, 3, 500, 1, True, "all"), (150, 8, 500, 1, True, "all"), (150, 5, 300, 1, True, "all"),
+            (150, 5, 800, 1, True, "all"), (150, 5, 500, 2, True, "all"), (150, 5, 500, 1, False, "all"),
+            (150, 5, 500, 1, True, "random")]
     print(" | ".join(names), "| sigma | S | power factor | best case against the best crystal")
     with ProcessPoolExecutor() as pool:
         for job, row in zip(jobs, pool.map(assumption, jobs)):

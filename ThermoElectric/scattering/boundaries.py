@@ -39,7 +39,12 @@ class BoundaryPotential(Mechanism):
 
     .. math:: M(q) = 4\pi U \frac{z_0}{1+(q_z z_0)^2}\, r_0^2\, \frac{J_1(q_r r_0)}{q_r r_0},\qquad N = \frac{4f}{L r_0^2}
 
-    The rate is averaged over the orientation of the boundaries.
+    The rate is averaged over all directions of flight to the disc, and electrons keep their valley and spin. Equations 20 to 22
+    of the paper count both spins and weigh all angles to the axis of the disc evenly. With D(E) for one valley, they give 1.7 to
+    1.8 times this rate for its values, so a potential fitted with them is not the same number here.
+
+    Small discs scatter to all sides. Discs much wider than the wavelength scatter like the closed layer of
+    :class:`BornBoundaries` with the same potential, for L_layer = 3 L / (4 pi f).
     """
 
     name = "grain-boundary potential"

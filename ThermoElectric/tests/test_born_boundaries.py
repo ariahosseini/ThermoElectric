@@ -1,5 +1,6 @@
 """Golden-rule scattering by flat grain boundaries, against closed forms, the wave equation and the Boltzmann equation."""
 import warnings
+from dataclasses import dataclass
 
 import numpy as np
 import pytest
@@ -12,6 +13,16 @@ from ThermoElectric.scattering.ellipsoid import normal_masses
 MASS = 0.26
 SPHERE = te.EllipsoidalBand(MASS, MASS, 1)
 UNIT = HBAR_J ** 2 / (MASS * M_E * Q)                        # hbar^2/m, eV m^2
+
+
+@dataclass(frozen=True)
+class Decay(te.GrainBarrier):
+    """A layer with the potential U exp(-|z|/z0), like that of the discs of ``BoundaryPotential``. ``width`` is 16 z0."""
+
+    def profile(self, number=160):
+        step, z0 = self.width / number, self.width / 16
+        z = np.abs((np.arange(number) + 0.5) * step - self.width / 2)
+        return self.height * np.exp(-z / z0) * np.sinh(step / 2 / z0) / (step / 2 / z0), step
 
 
 def reflection(barrier, energy, mass=MASS):
@@ -128,6 +139,21 @@ def test_wide_inclusions_become_boundaries(band):
         expected = (rates[0] / band.longitudinal_mass + 2 * rates[1] / band.transverse_mass) / (
             1 / band.longitudinal_mass + 2 / band.transverse_mass)
     assert 2 * found[1] - found[0] == pytest.approx(expected, rel=0.015)
+
+
+def test_wide_discs_become_a_layer():
+    """Minnich et al. (2009) cover the boundary with discs. Wide ones scatter like a layer of the same area and potential."""
+    height, decay, distance, e = 0.045, 2e-9, 100e-9, np.array([0.02, 0.05, 0.1, 0.2])
+    s = te.carrier_state(te.Material("test", SPHERE, 12.0), 300, 1e25)
+    weak = te.BornBoundaries(distance, Decay(height / 100, 16 * decay)).rate(s)               # the golden rule goes as U^2
+    layer = 1e4 * np.interp(e, s.energy, weak)
+    k, v = SPHERE.wavevector(e), SPHERE.velocity(e)
+    closed = 12 * (height * decay * Q / HBAR_J) ** 2 / (v * distance * (1 + (2 * k * decay) ** 2))
+    np.testing.assert_allclose(layer, closed, rtol=0.01)
+    size = 4 * np.pi / 3 * distance                           # 4 pi / size of area per volume, turned in all directions
+    discs = [np.interp(e, s.energy, te.BoundaryPotential(size, height, r, decay, coverage=1).rate(s)) for r in (20e-9, 40e-9)]
+    assert np.all(discs[1] > 1.05 * closed)
+    np.testing.assert_allclose(2 * discs[1] - discs[0], closed, rtol=0.015)                  # their edges add a part like 1/r
 
 
 def test_orientations_of_the_valleys():

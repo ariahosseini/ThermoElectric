@@ -943,6 +943,9 @@ crystal.with_(thin).solve(temperature=500, density=1e26).conductivity           
 thin.strength(crystal.state(500, 1e26))                                         # 0.17; must be well below 1
 ```
 
+**Discs or a layer.** Both classes use the same potential across the boundary. Small discs scatter electrons to all sides, a layer only straight back, and very wide discs become the layer.
+[The comparison](docs/grain_boundaries.md#discs-or-a-closed-layer-the-model-of-minnich-et-al) shows that the discs scatter slow electrons less and fast ones more.
+
 All three classes treat a boundary as one more weak scatterer inside the crystal. That fits boundaries that let most electrons pass. [More on the golden rule](docs/grain_boundaries.md#weak-barriers-the-golden-rule).
 
 ### Barriers at grain boundaries

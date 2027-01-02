@@ -10,7 +10,7 @@
 - `PolycrystalModel.equation` and `GrainEquation`: the matrices behind the result, the two limits that bound the conductivity, and the current at each energy and
   position in a grain. A new page, [barriers at grain boundaries in detail](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/grain_boundaries.md), derives the equation and maps its results.
 - `BornBoundaries` and `born_reflection`: the golden rule for thin layers at grain boundaries, as for weak inclusions, on ellipsoidal valleys. `examples/grain_boundary_golden_rule.py`
-  compares it with the wave equation and the Boltzmann equation, and shows where it ends.
+  compares it with the wave equation and the Boltzmann equation, and shows where it ends. `examples/grain_boundary_discs.py` compares it with `BoundaryPotential`, the discs of Minnich et al. (2009).
 - `GrainLayer`: a thin layer between the grains, such as silicon without dopants, whose barrier follows from Poisson's equation at each temperature and doping. `align_layer` and
   `AlignedLayer` give its bands. They also describe trapped charge in heavily doped grains, where full depletion fails. `examples/grain_layers.py` compares six layers.
 - `PolycrystalModel.lifetimes`: the boundaries as a lifetime at each energy, for use in other Boltzmann codes.

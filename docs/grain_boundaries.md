@@ -329,6 +329,37 @@ result = crystal.with_(thin).solve(temperature=500, density=1e26)             # 
 te.born_reflection(te.GrainBarrier(0.15, 0.5e-9), energy=0.1, mass=0.26)      # R for straight flight
 ```
 
+## Discs or a closed layer: the model of Minnich et al.
+
+[Minnich et al. (2009)](https://doi.org/10.1103/PhysRevB.80.155327) also use the golden rule, for nanostructured silicon-germanium. They cover the boundary with discs of radius $r_0$ that scatter independently, because charge further away than the screening
+length is not felt. `BoundaryPotential` is this model. With the potential $U_0\thinspace e^{-|z|/z_0}$ across the boundary, the two matrix elements differ only in the part along it:
+
+$$
+M_\text{disc}=\underbrace{\frac{2U_0z_0}{1+(q_zz_0)^2}}_{\tilde U(q_z)}\enspace\pi r_0^2\thinspace\frac{2J_1(q_rr_0)}{q_rr_0},\qquad
+M_\text{layer}=\tilde U(q_z)\enspace(2\pi)^2\delta(\mathbf q_r)
+$$
+
+The layer allows no momentum $\mathbf q_r$ along the boundary, the disc allows up to about $2/r_0$. A wide disc becomes the layer. Both rates can be compared for the same area of boundaries: $4f/Lr_0^2$ discs per volume, turned in all directions, count like one layer across the
+current in every $3L/4\pi f$. In a spherical valley the golden rule for the layer is
+
+$$
+\frac1{\tau_b}=\frac{12}{L}\thinspace\frac{(U_0z_0)^2}{\hbar^2v}\enspace\frac1{1+(2kz_0)^2}
+$$
+
+![Matrix element of a disc against the momentum along the boundary, rate of discs over that of a layer against their radius, and rates of discs and layer against energy](images/grain_discs.png)
+
+*Values of the paper for n-type Si₀.₈Ge₀.₂: 45 meV, $r_0$ = 1 nm, $z_0$ = 2 nm, $f$ = 0.7. Spherical valley with 0.26 electron masses. [`examples/grain_boundary_discs.py`](https://github.com/ariahosseini/ThermoElectric/blob/master/examples/grain_boundary_discs.py) draws the figure.*
+
+- **The models meet for wide discs** (middle). At 20 nm radius the discs scatter 9 to 24 % more than the layer, from their edges, and this excess falls as $1/r_0$.
+- **Discs of 1 nm scatter to all sides** (left), since the wavelength is 6 to 11 nm. Their rate grows with energy at first, as $\sqrt E$, while that of the layer falls. So they scatter slow electrons less than the layer and fast ones more: 0.24 times as much at 0.02 eV
+  and 3.2 times at 0.2 eV, both with the golden rule.
+- **Against the exact rate of the layer** (right), the discs give 0.05 times as much at 0.02 eV, 0.9 at 0.1 eV and 1.9 at 0.2 eV. The golden rule for the layer gives 0.19, 0.53 and 0.61. A closed layer with this potential is too thick for the golden rule: its `strength` is 5.5.
+- **Filtering tells them apart.** One boundary every 100 nm in Si₀.₈Ge₀.₂ with 3 × 10¹⁹ cm⁻³ at 300 K costs 1 % of the conductivity for the discs and 4.5 % for the exact layer. The Seebeck coefficient rises by 0.1 % and 2.6 %.
+- **Which one fits depends on the boundary.** Discs describe separate charged spots or a potential that varies along the boundary. A layer describes a continuous barrier. For grains of 12 nm, as in the paper, the potentials of neighbouring layers would overlap, so the comparison uses 100 nm.
+
+The paper counts states differently from `BoundaryPotential`: both spins, and all angles to the axis of the disc with the same weight. With $D(E)$ for one valley, its Eqs. 20 to 22 give 1.7 to 1.8 times the rate of the class, so a potential fitted
+with one is not the same number in the other.
+
 ## How much the choices matter
 
 The first three columns hold for 100 nm and 3 × 10²⁰ cm⁻³ and are relative to the crystal in the same row. The last one compares the best power factor over nine dopings (3 × 10¹⁹ to 5 × 10²⁰ cm⁻³) and twelve distances (15 nm to 1 µm) with that of the

@@ -486,8 +486,8 @@ $$
 M_{\mathbf{kk}'} = \int e^{i(\mathbf k-\mathbf k')\cdot\mathbf r}\thinspace U(\mathbf r)\thinspace d^3r
 $$
 
-With $\mathbf q=\mathbf k-\mathbf k'$, the matrix elements of a sphere of radius $r_0$ and a cylinder of radius $r_0$ and
-height $h$ are
+Here $\theta$ is the angle between the velocities of the electron before and after. With $\mathbf q=\mathbf k-\mathbf k'$, the matrix
+elements of a sphere of radius $r_0$ and a cylinder of radius $r_0$ and height $h$ are
 
 $$
 M_\text{sphere} = \frac{4\pi U_0}{q^3}\left[\sin(qr_0)-qr_0\cos(qr_0)\right], \qquad
@@ -552,7 +552,8 @@ M_\text{long} = U_0\int_A e^{i(q_xx+q_yy)}\thinspace dx\thinspace dy, \qquad q_z
 \frac{1}{\tau_{np}(\mathbf k)} = \frac{\phi}{2\pi\hbar A}\oint\frac{|M_\text{long}|^2}{|\nabla_\perp E|}\thinspace(1-\cos\theta)\thinspace dl'
 $$
 
-Here $\nabla_\perp E$ is the gradient across the pores and $dl'$ a step along the ellipse.
+Here $\nabla_\perp E$ is the gradient across the pores, $dl'$ a step along the ellipse, and $\theta$ the angle between the velocities
+across the pores before and after.
 
 For a rectangle, a circle and a triangle, these are the matrix elements of Hosseini, Romano and Greaney
 ([ACS Appl. Energy Mater. 2021](https://doi.org/10.1021/acsaem.0c02640), Eqs. 12 to 14). `OrientedInclusions` has them, and also
@@ -769,7 +770,8 @@ $$
 $$
 
 The size of $\mathbf q=\mathbf k-\mathbf k'$, and so the matrix element, now depends on both directions and not only on the
-angle between them. The factor $1-\cos\theta$ is exact for a spherical band, where all states of one energy have the same speed. On an
+angle between them. The angle $\theta$ is the one between the velocities, which on an ellipsoid do not point along $\mathbf k$.
+The factor $1-\cos\theta$ is exact for a spherical band, where all states of one energy have the same speed. On an
 ellipsoid, ThermoElectric replaces it with the momentum lost along each axis (step 3). The calculation has four steps.
 
 **1. Scale the axes.** With $k_i=\sqrt{m_i/m_d}\enspace w_i$, the ellipsoid becomes a sphere of radius $K$, with

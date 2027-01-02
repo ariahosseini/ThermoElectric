@@ -9,8 +9,9 @@ P. A. Greaney, ACS Appl. Energy Mater. 4, 1915 (2021), Eqs. 7-14 (arXiv:2008.051
 .. math:: \frac{1}{\tau(\mathbf k)} = \frac{N}{(2\pi)^2\hbar}\int_{E(\mathbf k')=E(\mathbf k)}
           \frac{|M_{\mathbf k\mathbf k'}|^2}{|\nabla_{\mathbf k'} E|}\,(1-\cos\theta)\,dS',
 
-integrated over the ellipsoidal energy surface of the valley. A long pore along z keeps k_z, so that only an ellipse of
-that surface is left. ``lifetime_at`` returns this lifetime for single wave vectors. ``rate`` needs the loss of momentum
+integrated over the ellipsoidal energy surface of the valley, with theta the angle between the group velocities before and
+after. A long pore along z keeps k_z, so that only an ellipse of that surface is left, and theta is the angle between the
+velocities across the pore. ``lifetime_at`` returns this lifetime for single wave vectors. ``rate`` needs the loss of momentum
 along each axis. With the scaling of ``ThermoElectric.scattering.ellipsoid`` it is
 
 .. math:: \frac{1}{\tau_i} = \tfrac32 \frac{2\pi}{\hbar} N D \langle |M(K s_i u_i)|^2 u_i^2 \rangle,\qquad
@@ -189,10 +190,14 @@ class OrientedInclusions(_InValleys):
     def lifetime_at(self, k, band, axis="x"):
         """Lifetime (s) of single states in the Born approximation, with the weight 1 - cos(theta).
 
+        theta is the angle between the group velocities before and after. On an ellipsoid it differs from the angle between
+        the wave vectors. Long pores leave the motion along them alone, so theta is then the angle between the velocities
+        across the pores.
+
         Parameters
         ----------
         k : array, shape (..., 3)
-            Wave vectors in 1/m, measured from the bottom of the valley. theta is the angle between them.
+            Wave vectors in 1/m, measured from the bottom of the valley.
         band : EllipsoidalBand
         axis : {"x", "y", "z"}
             Direction of the valley.
@@ -220,10 +225,13 @@ class OrientedInclusions(_InValleys):
                 s = np.sqrt(1 - c[:, None] ** 2)
                 final = size[i] * np.stack(np.broadcast_arrays(s * np.cos(phi), s * np.sin(phi), c[:, None]), -1)
                 weight = wc[:, None] / n
-            final = final * scale
-            start = w[i] * scale
-            cosine = final @ start / (np.linalg.norm(final, axis=-1) * np.linalg.norm(start))
-            rates[i] = np.sum(weight * self._element2(start - final) * (1 - cosine))
+            turned, before = final / scale, w[i] / scale                            # along the group velocities, k_i / m_i
+            if self.long:
+                turned, before = turned[..., :2], before[:2]
+                if not before.any():                                                # moves along the pore
+                    continue
+            cosine = turned @ before / (np.linalg.norm(turned, axis=-1) * np.linalg.norm(before))
+            rates[i] = np.sum(weight * self._element2((w[i] - final) * scale) * (1 - cosine))
         rates *= self.number * 2 * np.pi / HBAR * band.dos_per_valley(energy)
         with np.errstate(divide="ignore"):
             return (1 / rates).reshape(k.shape[:-1])

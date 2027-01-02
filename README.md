@@ -933,7 +933,7 @@ The averages run over the directions of flight and, for ellipsoidal valleys, ove
 
 *Spherical valley with 0.26 electron masses. Left and middle: barriers of 0.15 eV that are 5 and 0.5 nm wide. Dotted: electrons that arrive from random directions, as in the next section.*
 
-**Where it holds.** $U$ has to stay well below $\hbar^2/mw^2$. At a quarter of that height, the rate is 5 to 13 % too low, at half of it about 20 %, and a warning tells you. For this mass, a quarter
+**Where it holds.** $U$ has to stay well below $\hbar^2/mw^2$. At a quarter of that height, the rate is 5 to 13 % too low, at half of it about 20 %, and above that a warning appears. For this mass, a quarter
 means 0.3 eV for a width of 0.5 nm, 0.07 eV for 1 nm and only 3 meV for 5 nm. Thicker or higher barriers need the next section.
 
 ```python

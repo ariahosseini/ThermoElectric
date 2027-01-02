@@ -146,8 +146,8 @@ class BornBoundaries(Mechanism):
     def strength(self, state):
         """Height of the barrier over hbar^2 / (m w^2), which must be well below 1.
 
-        A curved barrier counts with 3 m / hbar^2 times the integral of ``U(z) U(z') abs(z - z')`` over that of U, which is the same for
-        a flat one.
+        A curved barrier counts with 3 m / hbar^2 times the integral of ``U(z) U(z') abs(z - z')`` over that of U, which is the
+        same for a flat one.
         """
         heights, thickness = self._found(state).profile()
         u = np.abs(heights)

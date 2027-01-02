@@ -425,7 +425,7 @@ class PolycrystalModel:
     """Conductivity and Seebeck coefficient of grains in series with their boundaries.
 
     >>> import ThermoElectric as te
-    >>> barrier = te.GrainBarrier(height=0.66, width=0.7e-9)          # phosphorus-doped polycrystalline silicon
+    >>> barrier = te.GrainBarrier(height=0.78, width=0.64e-9)         # phosphorus-doped polycrystalline silicon
     >>> model = te.PolycrystalModel(te.bulk_silicon_model(), grain_size=100e-9, boundary=barrier)
     >>> result = model.solve(temperature=300, density=2.4e26)
 

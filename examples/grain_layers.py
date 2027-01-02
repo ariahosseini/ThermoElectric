@@ -16,7 +16,7 @@ from validation_figures import AQUA, BLUE, INK, ORANGE
 import ThermoElectric as te
 
 SILICON, PHONONS = te.silicon(), (te.AcousticPhonons(), te.IntervalleyPhonons())
-AMORPHOUS = 0.15            # eV, offset of hydrogenated amorphous silicon, Kleider et al., Appl. Phys. Lett. 92, 162101 (2008)
+AMORPHOUS = 0.15            # eV, offset of hydrogenated amorphous silicon, Varache et al., J. Appl. Phys. 112, 123717 (2012)
 LAYERS = [(3, 0.0), (5, 0.0), (8, 0.0), (2, AMORPHOUS), (3, AMORPHOUS), (5, AMORPHOUS)]           # thickness (nm), offset (eV)
 
 

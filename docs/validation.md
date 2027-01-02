@@ -152,12 +152,13 @@ up to 9 % at 600 K against up to 20 %.
 ## Polycrystalline silicon
 
 Hall mobility of phosphorus-doped films at 300 K, measured in [Nano Express 2, 010037 (2021)](https://doi.org/10.1088/2632-959X/abed3e). The size of the grains is that of the crystallites from
-X-ray diffraction. The boundaries carry a layer of 0.66 eV and 0.7 nm, which Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981), found for other n-type films. Nothing is fitted.
+X-ray diffraction. The boundaries carry the layer that Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981), fitted to the resistivity of other phosphorus-doped films: 0.64 nm wide, and 0.66 eV above the
+Fermi level, which is 0.71 and 0.78 eV above the band edge in the two films below. Nothing is fitted here.
 To test the boundaries alone, each model gives the loss against a crystal, and the mobility of the crystal is the measured one. All values are in cm²/Vs.
 
 | Electrons, grains | Measured | `PolycrystalModel` | `GrainBoundaries` | `BoundaryPotential`, 45 meV | Crystal |
 |---|---|---|---|---|---|
-| 8.1 × 10¹⁹ cm⁻³, 12 nm, as deposited | 9.2 | 16 | 54 | 64 | 76 |
+| 8.1 × 10¹⁹ cm⁻³, 12 nm, as deposited | 9.2 | 18 | 54 | 64 | 76 |
 | 2.4 × 10²⁰ cm⁻³, 97 nm, annealed | 35.4 | 41 | 52 | 54 | 55 |
 
 X-ray diffraction gives 97 nm along one direction of the annealed film and 639 nm along another; with 639 nm the model gives 52. Films with grains as small as 12 nm also contain disordered silicon, which the

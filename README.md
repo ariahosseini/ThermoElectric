@@ -1054,7 +1054,7 @@ phonon rates of the material, and it is solved together with the resistance of t
 
 ```python
 crystal = te.bulk_silicon_model()
-layer = te.GrainBarrier(height=0.66, width=0.7e-9)                              # n-type polycrystalline silicon (Mandurah et al., 1981)
+layer = te.GrainBarrier(height=0.78, width=0.64e-9)                             # P-doped polycrystalline silicon, 0.66 eV above the Fermi level (Mandurah et al., 1981)
 polycrystal = te.PolycrystalModel(crystal, grain_size=100e-9, boundary=layer)
 polycrystal.solve(temperature=300, density=2.4e26).mobility
 polycrystal.energy_relaxation_length(300, 2.4e26)                               # m; boundaries filter if they are closer
@@ -1069,8 +1069,8 @@ te.PolycrystalModel(crystal, 100e-9, undoped).solve(500, 3e26).power_factor
 energy, tau, tau_boundary = te.PolycrystalModel(crystal, 100e-9, undoped).lifetimes(500, 3e26)     # the boundaries as a lifetime, for other codes
 ```
 
-- **No fit for silicon films.** With the barrier that Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981), found for other films, the model gives a mobility of 41 cm²/Vs for
-  97 nm grains (measured: 35) and 16 for 12 nm grains (measured: 9). The size of the grains alone gives 52 and 54.
+- **No fit for silicon films.** With the barrier that Mandurah, Saraswat & Kamins, IEEE Trans. Electron Devices 28, 1171 (1981), fitted to other phosphorus-doped films, the model gives a mobility of 41 cm²/Vs for
+  97 nm grains (measured: 35) and 18 for 12 nm grains (measured: 9). The size of the grains alone gives 52 and 54.
 - **Temperature drops at boundaries.** Boundaries also resist heat, so part of the temperature difference falls right at the barrier and raises the Seebeck coefficient. Give this
   share as `boundary_temperature_drop`.
 - **Uncovered patches short-circuit the barrier.** `coverage` shows how much. For a barrier of 0.2 eV and 5 nm in the example above, with 20 nm grains, 10 % open area makes the conductivity 3.7 times as high,
@@ -1375,7 +1375,7 @@ Heat that bypasses the legs, by radiation or through the gap, is not included. [
 | Test | Result |
 |---|---|
 | Silicon mobility at 300 K, nothing fitted | within 5 % up to 10¹⁶ cm⁻³; too high above, by up to 1.8 times near 10¹⁸ and 2.4 times at 10²¹ |
-| Mobility of P-doped polycrystalline silicon at 300 K with a published barrier, nothing fitted | 41 cm²/Vs for 97 nm grains (measured: 35); 16 for 12 nm (measured: 9) |
+| Mobility of P-doped polycrystalline silicon at 300 K with a published barrier, nothing fitted | 41 cm²/Vs for 97 nm grains (measured: 35); 18 for 12 nm (measured: 9) |
 | P-doped nanocrystalline silicon, 320–1200 K, nothing fitted | Seebeck coefficient within 11 %; conductivity 2.2 to 2.6 times too high, as the model describes a crystal without grain boundaries or other defects |
 | The same with one parameter fitted to the conductivity | rms error 11 % for the conductivity (fitted) and 15 % for the Seebeck coefficient (predicted) |
 | Si₀.₇Ge₀.₃ at three doping levels, one alloy potential fitted | rms error 10 % for 15 conductivities; Seebeck coefficients predicted within 8 % |

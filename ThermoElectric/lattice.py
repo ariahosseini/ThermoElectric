@@ -606,7 +606,7 @@ class PorousLattice:
         out = np.empty((5, t.size))
         for i, (ti, ni) in enumerate(zip(t.ravel(), n.ravel())):
             state = model.state(ti, ni)
-            if any(len(m.transfers(state)) for m in model.scattering):
+            if any(len(m.transfers(state)) or m.collisions(state, state.energy[::5]) for m in model.scattering):
                 raise ValueError("a mechanism of this model carries momentum between energies, which has no mean free path")
             kernel = model.kernel(state) * self._walked(state.velocity * model.lifetime(state), axis, valley)
             sign = -1 if model.material.carrier == "n" else 1

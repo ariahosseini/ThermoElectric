@@ -29,6 +29,15 @@ class Mechanism:
         """
         return ()
 
+    def collisions(self, state, energy):
+        """For collisions between carriers: matrices (exchange, drift) on the grid ``energy``. None for all other mechanisms.
+
+        chi @ exchange @ chi is the rate at which they even out a departure chi(E) from equilibrium. tau @ drift @ tau is the
+        rate at which they slow down a drift with the times tau(E), for the current along and across the axis of an ellipsoidal
+        valley one after the other. Such a mechanism does not enter the sum of the rates.
+        """
+        return None
+
     def axes(self, state):
         """In ellipsoidal valleys, (rate, transfers) for the current along and across the axis. None if they are equal."""
         return None

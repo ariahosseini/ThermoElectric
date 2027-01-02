@@ -8,7 +8,10 @@ from scipy.sparse.linalg import spsolve
 from .carriers import carrier_state
 from .constants import M_E, Q
 from .scattering.base import Mechanism
-from .scattering.ellipsoid import cubic_average
+from .scattering.ellipsoid import cubic_average, is_ellipsoidal
+
+STEP = 5                    # every fifth point of the energy grid is enough for full matrices: 401 of 2001
+TINY = 1e-14                # energies that carry less of the current than this share of the largest one are left out there
 
 
 @dataclass(frozen=True)
@@ -109,6 +112,33 @@ def coefficients(energy, kernel, fermi_level, temperature, sign=-1, integrate=No
     return sigma, sign * (m1 - fermi_level) / temperature, sigma * variance / temperature, m1
 
 
+def grid_weight(state, step=STEP):
+    """Width of each energy step on every ``step``-th point of the grid, eV.
+
+    The weights must not alternate like those of Simpson's rule. Collisions connect energies between two points, and a point with
+    twice the weight would receive too few electrons for its size, on any grid.
+    """
+    root = state.root[::step]
+    weight = 2 * root * (root[1] - root[0])
+    weight[[0, -1]] /= 2
+    return weight
+
+
+def _path_matrix(e, total, transfers):
+    """Matrix that turns mean free paths on the energies ``e`` into rate(E) x(E) - sum_i along_i(E) x(E + shift_i)."""
+    n, here = e.size, np.arange(e.size)
+    rows, columns, values = [here], [here], [total]
+    for shift, along in transfers:
+        along = np.where(e + shift <= e[-1], along, 0.0)             # above the grid, carriers fall back at once by emission
+        there = np.clip(e + shift, e[0], e[-1])
+        i = np.clip(np.searchsorted(e, there) - 1, 0, n - 2)
+        part = (there - e[i]) / (e[i + 1] - e[i])
+        rows += [here, here]
+        columns += [i, i + 1]
+        values += [-along * (1 - part), -along * part]
+    return coo_matrix((np.concatenate(values), (np.concatenate(rows), np.concatenate(columns)))).tocsc()
+
+
 class TransportModel:
     """A material plus the scattering mechanisms that act in it.
 
@@ -134,7 +164,7 @@ class TransportModel:
         return carrier_state(self.material, temperature, density)
 
     def rates(self, state):
-        """Rate of every mechanism on ``state.energy``, 1/s, as a dictionary."""
+        """Rate of every mechanism on ``state.energy``, 1/s, as a dictionary. Collisions between carriers do not add to it."""
         out = {}
         for m in self.scattering:
             name, i = m.name, 2
@@ -146,8 +176,8 @@ class TransportModel:
     def lifetime(self, state):
         """Total momentum-relaxation time (Matthiessen's rule at each energy), s.
 
-        With polar optical phonons, carriers bring momentum from other energies. The Boltzmann equation is then solved for all
-        energies together, and this is the time that gives the resulting current.
+        With polar optical phonons or collisions between electrons, carriers bring momentum from other energies. The Boltzmann
+        equation is then solved for all energies together, and this is the time that gives the resulting current.
         """
         return self._respond(state, self._systems(state))[0]
 
@@ -155,10 +185,14 @@ class TransportModel:
         """Boltzmann equations to solve: share in the conductivity, rate and transfers of each.
 
         There is one, or two for the current along and across the axis of an ellipsoidal valley if a mechanism tells them apart.
+        Collisions between electrons are not in the rates. They couple the equations, see :meth:`_between_electrons`.
         """
-        split = [(m, m.axes(state)) for m in self.scattering]
-        if all(axes is None for _, axes in split):
-            return [(1.0, sum(self.rates(state).values()), [t for m in self.scattering for t in m.transfers(state)])]
+        split = [(m, m.axes(state)) for m in self.scattering if m.collisions(state, state.energy[::STEP]) is None]
+        if not split:
+            raise ValueError("collisions between electrons alone keep the momentum; add phonons or impurities")
+        both = len(split) < len(self.scattering) and is_ellipsoidal(state.band)
+        if all(axes is None for _, axes in split) and not both:
+            return [(1.0, sum(m.rate(state) for m, _ in split), [t for m, _ in split for t in m.transfers(state)])]
         axes = [axes or [(m.rate(state), m.transfers(state))] * 2 for m, axes in split]
         along = cubic_average(state.band, 1.0, 0.0)
         return [(share, sum(a[i][0] for a in axes), [t for a in axes for t in a[i][1]])
@@ -166,8 +200,45 @@ class TransportModel:
 
     def _respond(self, state, systems, *forces):
         """Drift per unit of force, divided by the velocity, s: for an electric field, then for other ``forces`` on the grid."""
-        parts = [(share, self._drift(state, total, transfers, *forces)) for share, total, transfers in systems]
-        return [sum(share * times[i] for share, times in parts) for i in range(1 + len(forces))]
+        times = self._times(state, systems, *forces)
+        return [sum(share * time[i] for (share, _, _), time in zip(systems, times)) for i in range(1 + len(forces))]
+
+    def _times(self, state, systems, *forces):
+        """The same for each of the ``systems``, before they are added up."""
+        alone = [self._drift(state, total, transfers, *forces) for _, total, transfers in systems]
+        between = self._between_electrons(state)
+        return alone if between is None else self._dragged(state, systems, alone, between[1], *forces)
+
+    def _between_electrons(self, state):
+        """Matrices (exchange, drift) of the collisions between electrons on every STEP-th energy, or None."""
+        found = [m.collisions(state, state.energy[::STEP]) for m in self.scattering]
+        found = [f for f in found if f is not None]
+        return tuple(sum(f) for f in zip(*found)) if found else None
+
+    def _dragged(self, state, systems, alone, drift, *forces):
+        """Add what collisions between electrons change in the times ``alone``.
+
+        They couple all energies, and the two axes of a valley. The change is smooth, so it is calculated on a coarser grid.
+        """
+        pick = slice(None, None, STEP)
+        e, v, n = state.energy[pick], state.velocity[pick], len(state.energy[pick])
+        flow = np.concatenate([share * grid_weight(state) * (state.dos * state.velocity ** 2 / 3 * state.window)[pick]
+                               for share, _, _ in systems])
+        rates = np.zeros((flow.size,) * 2)
+        for i, (_, total, transfers) in enumerate(systems):
+            part = slice(i * n, (i + 1) * n)
+            matrix = _path_matrix(e, total[pick], [(shift, along[pick]) for shift, along in transfers]).toarray()
+            rates[part, part] = matrix * v / np.where(v > 0, v, np.inf)[:, None]
+        known = flow > TINY * flow.max()
+        rates = (flow[:, None] * rates)[np.ix_(known, known)]
+        source = flow * np.tile([np.ones(n), *(f[pick] for f in forces)], len(systems))
+        size = 1 / np.sqrt(np.diag(rates))
+        solve = lambda matrix: np.linalg.solve(matrix * np.outer(size, size), (source[:, known] * size).T).T * size
+        change = np.zeros(source.shape)
+        change[:, known] = solve(rates + drift[np.ix_(known, known)]) - solve(rates)
+        change = change.reshape(len(source), len(systems), n)
+        return [[time + np.interp(state.root, state.root[pick], new) for time, new in zip(times, change[:, i])]
+                for i, times in enumerate(alone)]
 
     @staticmethod
     def _drift(state, total, transfers, *forces):
@@ -176,21 +247,10 @@ class TransportModel:
             with np.errstate(divide="ignore", invalid="ignore"):
                 time = np.where(total > 0, 1 / total, 0.0)
             return [time, *(time * f for f in forces)]
-        e, v = state.energy, state.velocity
-        n, here = e.size, np.arange(e.size)
-        rows, columns, values = [here], [here], [total]
-        for shift, along in transfers:
-            along = np.where(e + shift <= e[-1], along, 0.0)         # above the grid, carriers fall back at once by emission
-            there = np.clip(e + shift, e[0], e[-1])
-            i = np.clip(np.searchsorted(e, there) - 1, 0, n - 2)
-            part = (there - e[i]) / (e[i + 1] - e[i])
-            rows += [here, here]
-            columns += [i, i + 1]
-            values += [-along * (1 - part), -along * part]
-        matrix = coo_matrix((np.concatenate(values), (np.concatenate(rows), np.concatenate(columns)))).tocsc()
-        path = spsolve(matrix, np.column_stack([v, *(v * f for f in forces)]))
+        v = state.velocity
+        path = spsolve(_path_matrix(state.energy, total, transfers), np.column_stack([v, *(v * f for f in forces)]))
         with np.errstate(divide="ignore", invalid="ignore"):
-            time = np.where(v > 0, np.reshape(path, (n, -1)).T / v, 0.0)
+            time = np.where(v > 0, np.reshape(path, (v.size, -1)).T / v, 0.0)
         return list(time)
 
     def coefficients(self, state):
@@ -207,7 +267,7 @@ class TransportModel:
         sign = -1 if self.material.carrier == "n" else 1
         excess = state.energy - state.fermi_level
         base = state.dos * state.velocity ** 2 / 3 * state.window
-        if not any(transfers for _, _, transfers in systems):
+        if self._between_electrons(state) is None and not any(transfers for _, _, transfers in systems):
             return coefficients(state.energy, base * self._respond(state, systems)[0], state.fermi_level, state.temperature, sign,
                                 state.integrate)
         field, heat = self._respond(state, systems, excess)
@@ -221,24 +281,17 @@ class TransportModel:
         r"""Hall coefficient in a weak field, m^3/C.
 
         The magnetic field turns the drift that the electric field causes. It acts like a second force, at each energy on its own,
-        and collisions then answer to it as to the first one. Without a relaxation time that takes a second solution of the
-        same equation. In a valley, motion along the axis i is turned into motion along j at the rate e B / (m_i (1 + 2 alpha E)),
-        and collisions may act differently on the two.
+        and collisions then answer to it as to the first one. They are symmetric, so the current that the second force drives
+        follows from the first solution alone, also without a relaxation time. In a valley, motion along the axis i is turned into
+        motion along j at the rate e B / (m_i (1 + 2 alpha E)), and collisions may act differently on the two.
         """
-        band = state.band
-        if len(systems) == 1:
-            (_, total, transfers), inverse = systems[0], 1 / band.hall_mass(state.energy)
-            time, = self._drift(state, total, transfers)
-            turned = self._drift(state, total, transfers, time * inverse)[1]
-        else:
-            # three pairs of axes: two across the valley, and twice one along with one across it
-            (_, *along), (_, *across) = systems
+        band, times = state.band, [time[0] for time in self._times(state, systems)]
+        if len(times) == 1:
+            turned = times[0] ** 2 / band.hall_mass(state.energy)
+        else:                               # three pairs of axes: two across the valley, and twice one along with one across it
             ml, mt = band.longitudinal_mass * M_E, band.transverse_mass * M_E
-            slope = 1 + 2 * band.alpha * state.energy
-            first, second = self._drift(state, *along)[0] / slope, self._drift(state, *across)[0] / slope
-            from_along, both_across = self._drift(state, *across, first, second)[1:]
-            from_across = self._drift(state, *along, second)[1]
-            turned = (both_across / mt ** 2 + (from_along + from_across) / (ml * mt)) / (1 / ml + 2 / mt)
+            turned = (times[1] ** 2 / mt ** 2 + 2 * times[0] * times[1] / (ml * mt)) / (1 / ml + 2 / mt)
+            turned = turned / (1 + 2 * band.alpha * state.energy)
         sign = -1 if self.material.carrier == "n" else 1
         current = Q ** 2 * state.integrate(state.dos * state.velocity ** 2 / 3 * turned * state.window)          # S/(m T)
         return sign * current / conductivity ** 2

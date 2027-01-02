@@ -27,6 +27,9 @@ over or through it, and exchange energy with the lattice before they meet the ne
    where x = 0 is the middle of the grain and F(E) is 1 for a field and E - E_F for a temperature gradient. chi is positive where
    electrons pile up in front of a barrier. The modes of M give the solution in closed form (:class:`GrainEquation`).
 
+   Collisions between electrons (:class:`~ThermoElectric.ElectronElectronCollisions`) add to M. They also hand momentum from one
+   energy to another, so the current at one energy depends on the force at all others, and G becomes a symmetric matrix.
+
 Without energy exchange this is a sum of resistances at each energy, 1/G + 1/(K L). With complete exchange it is one sum of
 resistances for all electrons together, and the grain keeps its own Seebeck coefficient.
 """
@@ -40,14 +43,12 @@ from .bands import EllipsoidalBand
 from .constants import EPS_0, HBAR_J, M_E, Q
 from .electrostatics import AlignedLayer, align_layer
 from .scattering.ellipsoid import normal_masses
-from .transport import TransportModel, TransportResult, coefficients
+from .transport import STEP, TINY, TransportModel, TransportResult, coefficients, grid_weight
 
-STEP = 5                    # every fifth point of the energy grid is enough here: 401 of 2001
 SLICES = 32                 # flat steps that represent a curved barrier
 EDGE = 2.5                  # how far electrons reach into the edges of a barrier; the tests solve the wave equation for this
 SLICE = 0.125e-9            # m; the same for a barrier from Poisson's equation, or longer if it is wider than 200 of them
 FLAT = 1e-3                 # eV; such a barrier ends where the bands of the grain are bent by less than this
-TINY = 1e-14                # smallest conductance kept, relative to the largest
 DIRECTIONS = 32             # of electrons that fly to a boundary, for each orientation of the valleys
 ORIENTATIONS = 4
 
@@ -336,13 +337,16 @@ class GrainEquation:
         Width of each energy step in an integral, eV. Divide by it to get a quantity per eV,
         except at the band edge, where it is 0.
     grain : ndarray
-        G times ``weight``: diffusion in the grain. Its sum times e is the conductivity of the crystal.
+        G times ``weight``: diffusion in the grain, without collisions between electrons.
     boundary : ndarray
         K times ``weight``: one boundary.
     exchange : ndarray
-        Symmetric matrix M: ``exchange @ chi`` is the rate at which each energy loses electrons to the others through phonons.
+        Symmetric matrix M: ``exchange @ chi`` is the rate at which each energy loses electrons to the others through phonons and
+        through collisions between electrons.
     size : float
         Distance between two boundaries, m.
+    drag : ndarray or None
+        Symmetric matrix N: collisions between electrons turn G into the matrix sqrt(G) N sqrt(G). None without them.
     """
 
     energy: np.ndarray
@@ -352,34 +356,52 @@ class GrainEquation:
     boundary: np.ndarray
     exchange: np.ndarray
     size: float
+    drag: np.ndarray | None = None
+
+    @property
+    def conductance(self):
+        """G as a matrix, also with collisions between electrons. Its sum times e is the conductivity of the crystal."""
+        g = np.sqrt(self.grain)
+        return np.diag(self.grain) if self.drag is None else self.drag * np.outer(g, g)
+
+    def _root(self):
+        """Matrix H with G = H H^T, and its inverse."""
+        g = np.sqrt(self.grain)
+        if self.drag is None:
+            return np.diag(g), np.diag(1 / g)
+        value, mode = np.linalg.eigh(self.drag)
+        value = np.sqrt(np.maximum(value, 1e-12))
+        return g[:, None] * mode * value, (mode / value).T / g
 
     def _modes(self):
-        """Inverse decay lengths Q and their modes, for M scaled with G."""
-        g = np.sqrt(self.grain)
-        decay, modes = np.linalg.eigh(self.exchange / np.outer(g, g))
-        return np.sqrt(np.clip(decay, 0, None)), modes
+        """Inverse decay lengths Q of chi, and the matrices H and H^-1 for which H^-1 M H^-T = Q^2 is diagonal."""
+        root, back = self._root()
+        decay, modes = np.linalg.eigh(back @ self.exchange @ back.T)
+        return np.sqrt(np.clip(decay, 0, None)), root @ modes, modes.T @ back
 
-    def _system(self, decay, modes):
-        """Q coth(Q L / 2) + 2 K / G."""
+    def _system(self, decay, back):
+        """Q coth(Q L / 2) + 2 H^-1 K H^-T."""
         x = decay * self.size / 2
         stiff = np.where(x > 1e-6, x / np.tanh(np.maximum(x, 1e-6)), 1.0) * 2 / self.size
-        return (modes * stiff) @ modes.T + np.diag(2 * self.boundary / self.grain)
+        return np.diag(stiff) + 2 * (back * self.boundary) @ back.T
 
     def response(self, exchange="phonons"):
         """Matrix Lambda: the flow at each energy, averaged over the grain, is Lambda @ F for a force F(E).
 
-        ``exchange`` can also be "none" or "full", the two limits in which electrons keep their energy or share one level at all
-        energies. They bound F @ Lambda @ F from below and from above.
+        "phonons" takes the matrix ``exchange``, including collisions between electrons if the model has them. "none" and "full"
+        are the two limits in which electrons keep their energy or share one level at all energies. They bound F @ Lambda @ F
+        from below and from above.
         """
-        grain, size = self.grain, self.size
-        if exchange == "none":
-            return np.diag(1 / (1 / grain + 1 / (self.boundary * size)))
+        grain, size = self.conductance, self.size
+        if exchange == "none" and self.drag is None:
+            return np.diag(1 / (1 / self.grain + 1 / (self.boundary * size)))
         if exchange == "full":
-            return np.diag(grain) - np.outer(grain, grain) / (grain.sum() + size * self.boundary.sum())
-        if exchange != "phonons":
+            total = grain.sum(axis=1)
+            return grain - np.outer(total, total) / (total.sum() + size * self.boundary.sum())
+        if exchange not in ("phonons", "none"):
             raise ValueError("exchange must be 'phonons', 'none' or 'full'")
-        g = np.sqrt(grain)
-        return np.diag(grain) - 2 / size * np.outer(g, g) * np.linalg.inv(self._system(*self._modes()))
+        decay, root, back = self._modes() if exchange == "phonons" else (np.zeros(self.grain.size), *self._root())
+        return grain - 2 / size * root @ np.linalg.solve(self._system(decay, back), root.T)
 
     def profile(self, position, force=1.0):
         """Departure chi and flow G (F - dchi/dx) at positions between -L/2 and L/2, as two arrays (position, energy).
@@ -389,14 +411,14 @@ class GrainEquation:
         x, half = np.atleast_1d(np.asarray(position, dtype=float))[:, None], self.size / 2
         if np.any(np.abs(x) > half * (1 + 1e-9)):
             raise ValueError("position must lie between -size/2 and size/2")
-        g, force = np.sqrt(self.grain), np.broadcast_to(np.asarray(force, dtype=float), self.grain.shape)
-        decay, modes = self._modes()
-        end = modes.T @ np.linalg.solve(self._system(decay, modes), g * force)      # modes of sqrt(G) chi at the boundary
+        force = np.broadcast_to(np.asarray(force, dtype=float), self.grain.shape)
+        decay, root, back = self._modes()
+        end = np.linalg.solve(self._system(decay, back), root.T @ force)            # modes of chi at the boundary
         q = np.maximum(decay, 1e-6 / half)                                          # slower modes are straight lines
         fade, norm = np.exp(q * (np.abs(x) - half)), 1 - np.exp(-2 * q * half)
         sinh = np.sign(x) * fade * (1 - np.exp(-2 * q * np.abs(x))) / norm          # sinh(q x) / sinh(q L / 2)
         cosh = fade * (1 + np.exp(-2 * q * np.abs(x))) / norm
-        return (sinh * end) @ modes.T / g, self.grain * force - g * ((q * cosh * end) @ modes.T)
+        return (sinh * end) @ back, self.conductance @ force - (q * cosh * end) @ root.T
 
 
 class PolycrystalModel:
@@ -418,8 +440,9 @@ class PolycrystalModel:
         The barrier, or a function of the carrier state that returns one. A :class:`GrainLayer` calculates it. An object with
         ``transmission(band, energy)`` works too; its probability then holds for all directions.
     energy_exchange : bool
-        Let electrons exchange energy with phonons on their way through a grain. The mechanisms of ``model`` that define
-        ``exchange`` do this: intervalley and polar optical phonons. Without it, every electron keeps its energy through the whole
+        Let electrons exchange energy with phonons, and with each other, on their way through a grain. The mechanisms of ``model``
+        that define ``exchange`` or ``collisions`` do this: intervalley and polar optical phonons, and
+        :class:`~ThermoElectric.ElectronElectronCollisions`. Without it, every electron keeps its energy through the whole
         crystal, which gives the upper limit for energy filtering.
     barrier_collisions : bool
         Let electrons collide inside a :class:`GrainBarrier` as often as electrons with the same kinetic energy do in the grain,
@@ -452,16 +475,24 @@ class PolycrystalModel:
         self.barrier_collisions, self.directions = barrier_collisions, directions
 
     def _grain(self, state):
-        """Energies, weights and the conductance of the grain on the coarser grid.
-
-        The weights must not alternate like those of Simpson's rule. Phonons connect energies between two points, and a point with
-        twice the weight would receive too few electrons for its size, on any grid.
-        """
-        root = state.root[::STEP]
-        weight = 2 * root * (root[1] - root[0])
-        weight[[0, -1]] /= 2
-        inside = weight * self.model.kernel(state)[::STEP]
-        return state.energy[::STEP], weight, np.maximum(inside, TINY * inside.max())
+        """Energies, weights and the conductance of the grain on the coarser grid, and the matrix N of :class:`GrainEquation`."""
+        systems, weight = self.model._systems(state), grid_weight(state, STEP)
+        flow = (state.dos * state.velocity ** 2 / 3 * state.window)
+        parts = [share * flow * self.model._drift(state, total, transfers)[0] for share, total, transfers in systems]
+        inside = weight * sum(parts)[::STEP]
+        inside = np.maximum(inside, TINY * inside.max())
+        between, drag = self.model._between_electrons(state), None
+        if between is not None:                                 # 1 / (1 + C), where C compares them with the other collisions
+            n, known = inside.size, sum(parts)[::STEP] * weight > TINY * inside.max()
+            part = np.concatenate([np.where(known, weight * p[::STEP], 0.0) for p in parts])
+            base = np.concatenate([share * weight * flow[::STEP] for share, _, _ in systems])
+            slow = np.divide(part, base, out=np.zeros(part.size), where=base > 0)                               # lifetimes, s
+            size = np.sqrt(np.divide(slow, base, out=np.zeros(part.size), where=base > 0))
+            mixed = np.linalg.inv(np.eye(part.size) + between[1] * np.outer(size, size))
+            share = np.sqrt(part / np.tile(inside, len(parts)))
+            mixed = (share[:, None] * mixed * share).reshape(len(parts), n, len(parts), n).sum(axis=(0, 2))
+            drag = mixed + np.diag(np.where(known, 0.0, 1.0))
+        return state.energy[::STEP], weight, inside, drag
 
     def _interface(self, state, energy, weight, inside):
         """Conductance of one boundary at each energy."""
@@ -485,8 +516,8 @@ class PolycrystalModel:
         return np.maximum(out, TINY * inside.max() / self.grain_size)
 
     def _exchange(self, state, energy, weight):
-        """Symmetric matrix M: chi M chi is the rate at which phonons even out chi between two energies."""
-        n, out = energy.size, np.zeros((energy.size,) * 2)
+        """Symmetric matrix M: chi M chi is the rate at which phonons and collisions between electrons even out chi."""
+        n, out, between = energy.size, np.zeros((energy.size,) * 2), self.model._between_electrons(state)
         occupied = weight * (state.dos * state.window)[::STEP]
         for mechanism in self.model.scattering:
             for shift, rate in mechanism.exchange(state):
@@ -500,13 +531,13 @@ class PolycrystalModel:
                 change[rows, i + 1] += part
                 change[rows, here] -= 1
                 out += change.T @ ((occupied * rate[::STEP])[here, None] * change)
-        return out
+        return out if between is None else out + between[0]
 
     def _equation(self, state):
-        energy, weight, inside = self._grain(state)
+        energy, weight, inside, drag = self._grain(state)
         exchange = self._exchange(state, energy, weight) if self.energy_exchange else np.zeros((energy.size,) * 2)
         return GrainEquation(energy, energy - state.fermi_level, weight, inside, self._interface(state, energy, weight, inside),
-                             exchange, self.grain_size)
+                             exchange, self.grain_size, drag)
 
     def equation(self, temperature, density):
         """The equation behind :meth:`solve` at one temperature and density, to look inside the grain: :class:`GrainEquation`."""
@@ -535,7 +566,7 @@ class PolycrystalModel:
         state = self.model.state(temperature, density)
         eq = self._equation(state)
         known = eq.grain > 10 * TINY * eq.grain.max()
-        share = (eq.response().sum(axis=1) / eq.grain)[known]
+        share = (eq.response().sum(axis=1) / eq.conductance.sum(axis=1))[known]
         crystal = np.broadcast_to(self.model.lifetime(state), state.energy.shape)[::STEP][known]
         with np.errstate(divide="ignore"):
             return eq.energy[known], crystal, crystal * share / (1 - share)
@@ -543,27 +574,28 @@ class PolycrystalModel:
     def _response(self, state):
         """Matrix of the currents of charge and heat driven by a field and by a temperature gradient, in particles, eV and m."""
         eq = self._equation(state)
-        inside, crossing, size, one = eq.grain, eq.boundary, eq.size, np.ones(eq.energy.size)
-        excess, g, system = eq.excess, np.sqrt(inside), eq._system(*eq._modes())
+        inside, crossing, size, one, excess = eq.conductance, eq.boundary, eq.size, np.ones(eq.energy.size), eq.excess
+        decay, root, back = eq._modes()
         drop = self.boundary_temperature_drop
         # each force acts inside the grain and as a step at the boundary
         forces = [(one, 0 * one), ((1 - drop) * excess, drop * excess), (excess, 0 * one)]
-        sources = np.array([g * f - size * crossing / g * b for f, b in forces]).T
-        found = np.linalg.solve(system, sources)
-        flow = lambda i, j: (forces[i][0] @ (inside * forces[j][0]) + size * forces[i][1] @ (crossing * forces[j][1])
+        sources = np.array([root.T @ f - size * back @ (crossing * b) for f, b in forces]).T
+        found = np.linalg.solve(eq._system(decay, back), sources)
+        flow = lambda i, j: (forces[i][0] @ inside @ forces[j][0] + size * forces[i][1] @ (crossing * forces[j][1])
                              - 2 / size * sources[:, i] @ found[:, j])
         return flow(0, 0), flow(0, 1), flow(0, 2), flow(2, 2)
 
     def energy_relaxation_length(self, temperature, density):
-        """Distance in m over which phonons even out the energy that a boundary has filtered, at one temperature and density.
+        """Distance in m over which electrons even out the energy that a boundary has filtered, at one temperature and density.
 
         Boundaries filter if they are closer than this. The value is infinite if no mechanism exchanges energy.
         """
         state = self.model.state(temperature, density)
-        energy, weight, inside = self._grain(state)
-        excess = energy - inside @ energy / inside.sum()
-        lost = excess @ self._exchange(state, energy, weight) @ excess
-        return float(np.sqrt(inside @ excess ** 2 / lost)) if lost > 0 else np.inf
+        eq = self._equation(state)
+        total = eq.conductance.sum(axis=1)
+        excess = eq.energy - total @ eq.energy / total.sum()
+        lost = excess @ eq.exchange @ excess
+        return float(np.sqrt(excess @ eq.conductance @ excess / lost)) if lost > 0 else np.inf
 
     def solve(self, temperature, density):
         """Transport coefficients for scalars or arrays, like :meth:`TransportModel.solve`."""
@@ -573,8 +605,10 @@ class PolycrystalModel:
             state = self.model.state(ti, ni)
             charge, seebeck, even, heat = self._response(state)
             # polar phonons carry momentum to other energies, which changes the heat current of the crystal; keep that ratio
-            local = coefficients(state.energy, self.model.kernel(state), state.fermi_level, ti, sign, state.integrate)[2]
-            correct = self.model.coefficients(state)[2] / local
+            alone = TransportModel(self.model.material, [m for m in self.model.scattering
+                                                         if m.collisions(state, state.energy[::STEP]) is None])
+            local = coefficients(state.energy, alone.kernel(state), state.fermi_level, ti, sign, state.integrate)[2]
+            correct = alone.coefficients(state)[2] / local
             out[:, i] = (state.fermi_level, Q * charge, sign * seebeck / charge / ti,
                          Q * (heat - even ** 2 / charge) / ti * correct, state.fermi_level + even / charge)
         mu, sigma, s, kappa, mean = (row.reshape(t.shape) for row in out)

@@ -790,6 +790,27 @@ def lorenz():
     save(fig, "lorenz")
 
 
+def electron_collisions():
+    """Mobility and Lorenz number of silicon with and without collisions between electrons."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
+    alone = te.bulk_silicon_model()
+    both, n = alone.with_(te.ElectronElectronCollisions()), np.logspace(21, 27, 25)
+    for t, color in ((300, BLUE), (500, ORANGE), (800, AQUA)):
+        x, y = alone.solve(t, n), both.solve(t, n)
+        share = 100 * y.mobility / x.mobility
+        a.semilogx(n / 1e6, share, color=color, label=f"{t} K")
+        print(t, "K: mobility left (%) at", n[share.argmin()] / 1e6, share.min().round(1))
+        if t == 300:
+            b.semilogx(n / 1e6, x.lorenz * 1e8, color=ORANGE, ls="--", label="without")
+            b.semilogx(n / 1e6, y.lorenz * 1e8, color=BLUE, label="with collisions between electrons")
+    a.axhline(100, color="#777777", lw=0.8)
+    a.set(xlabel=CM3, ylabel="Mobility left (%)", title="What collisions between electrons leave", ylim=(88, 101))
+    a.legend(fontsize=9, loc="lower left")
+    b.set(xlabel=CM3, ylabel="Lorenz number (10$^{-8}$ V$^2$ K$^{-2}$)", title="n-type silicon, 300 K", ylim=(0.8, 2.5))
+    b.legend(fontsize=9, loc="upper left")
+    save(fig, "electron_collisions")
+
+
 def hall_factor():
     """Silicon against doping at 300 K, and GaAs against temperature from the full solution and with a relaxation time."""
     fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 4.1))
@@ -842,5 +863,6 @@ def device():
 if __name__ == "__main__":
     for draw in (bands, fermi_level, screening, lifetimes, sample, pores, pore_shapes, long_pores, aligned_bands, ellipsoid,
                  valley, sic_filtering, inclusion_map, filtering, lorenz, full_band, medium_barriers, two_bands, lattice,
-                 doped_lattice, dense_pores, polar_phonons, compounds, grain_barriers, hall_factor, device):
+                 doped_lattice, dense_pores, polar_phonons, compounds, grain_barriers, hall_factor,
+                 electron_collisions, device):
         draw()

@@ -60,6 +60,9 @@
 .. automodule:: ThermoElectric.scattering.phonons
    :members:
 
+.. automodule:: ThermoElectric.scattering.electrons
+   :members:
+
 .. automodule:: ThermoElectric.scattering.impurities
    :members:
 

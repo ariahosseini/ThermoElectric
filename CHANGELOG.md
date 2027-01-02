@@ -49,7 +49,8 @@
 - README: how the package compares with others.
 - `OrientedInclusions`: pores and inclusions that are all turned the same way, and long parallel pores with a round, rectangular or
   triangular cross-section. It uses the matrix elements of the 2021 paper on porous silicon on ellipsoidal valleys, or impenetrable
-  faces, and takes the direction of the current. `lifetime_at` gives the lifetime of single wave vectors.
+  faces, and takes the direction of the current. `lifetime_at` gives the lifetime of single wave vectors,
+  with the angle between the group velocities.
 - `form_factor` and `BornInclusions`: prisms with a right-angled base (`"right prism"`). `form_factor` also takes long pores.
 - README: a figure that compares spherical, cylindrical, cubic and prismatic pores of the same volume.
 

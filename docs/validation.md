@@ -419,7 +419,7 @@ gives both numbers directly from the shape. Walls are thermal, as in that work.
 | Phase shifts | independent integration of the radial equation |
 | Impurity mobility | Sanborn, Allen & Mahan (1992), Fig. 2, within 16 % |
 | Spheres and cylinders | Born, low-energy and hard-wall limits |
-| Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7; average over directions equal to random orientation; long round pores against the full solution |
+| Oriented and long pores | matrix elements of arXiv:2008.05107 (Eqs. 8–14) and direct integration of its Eq. 7, with the angle between group velocities; lifetimes of single states against the Boltzmann equation on the ellipsoid, within 10 %; average over directions equal to random orientation; long round pores against the full solution |
 | Polar optical phonons | closed formula for the rate in a parabolic band; direct integration over angles; Fröhlich mobility at low temperature; elastic limit for soft phonons; thermal motion of the ions for screened phonons; separate elastic solution for ellipsoidal valleys; Onsager relation between the Seebeck and Peltier effects |
 | Soft optical phonons | closed form for a round valley, within 0.1 %; 4 × 4 matrices of the two-band model in elongated valleys, within 0.5 % |
 | Piezoelectric phonons | formula and constants of Wolfe et al. (1970), within 0.1 %; direct integration over angles with screening |

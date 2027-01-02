@@ -81,11 +81,13 @@ def on_surface(k, order=160):
 
 @pytest.mark.parametrize("shape,dimensions", SHAPES)
 def test_lifetime_is_the_surface_integral_of_the_paper(shape, dimensions):
-    """Eq. 7, integrated over the ellipsoid itself."""
+    """Eq. 7, integrated over the ellipsoid itself, with the angle between the group velocities."""
+    mass = np.array([0.98, 0.19, 0.19])
     pores = te.OrientedInclusions(shape, dimensions, 0.05, U)
     for k in np.array([[1.1e9, 3e8, -2e8], [-4e8, 5e8, 4e8]]):
         final, surface, slope = on_surface(k)
-        cosine = final @ k / (np.linalg.norm(final, axis=-1) * np.linalg.norm(k))
+        v, v0 = final / mass, k / mass
+        cosine = v @ v0 / (np.linalg.norm(v, axis=-1) * np.linalg.norm(v0))
         element = np.abs(paper(shape, k - final)) ** 2
         rate = pores.number / (4 * np.pi ** 2 * HBAR) * np.sum(element / slope * (1 - cosine) * surface)
         assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-3)
@@ -93,7 +95,7 @@ def test_lifetime_is_the_surface_integral_of_the_paper(shape, dimensions):
 
 @pytest.mark.parametrize("shape,dimensions", SHAPES[1:])
 def test_lifetime_of_long_pores_is_a_line_integral(shape, dimensions):
-    """The component of k along the pore is kept, so that Eq. 7 runs over an ellipse."""
+    """k along the pore is kept: Eq. 7 runs over an ellipse, and only the velocity across the pore turns."""
     pores = te.OrientedInclusions(shape, dimensions[:-1] + (LONG,), 0.05, U)
     k = np.array([7e8, 3e8, 4e8])
     m = np.array([0.98, 0.19]) * M_E
@@ -102,10 +104,33 @@ def test_lifetime_of_long_pores_is_a_line_integral(shape, dimensions):
     final = np.stack([a[0] * np.cos(t), a[1] * np.sin(t), np.full(t.size, k[2])], -1)
     line = np.hypot(a[0] * np.sin(t), a[1] * np.cos(t)) * 2 * np.pi / t.size
     slope = np.hypot(*(HBAR_J ** 2 * final[:, :2] / m / Q).T)
-    cosine = final @ k / (np.linalg.norm(final, axis=1) * np.linalg.norm(k))
+    v, v0 = final[:, :2] / m, k[:2] / m
+    cosine = v @ v0 / (np.linalg.norm(v, axis=1) * np.linalg.norm(v0))
     element = np.abs(paper("long " + shape, k - final + [0, 0, 1e-9])) ** 2
     rate = pores.number / (2 * np.pi * HBAR) * np.sum(element / slope * (1 - cosine) * line)
     assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-5)
+    assert np.isinf(pores.lifetime_at([0, 0, 5e8], SILICON))                        # moves along the pore
+
+
+def test_lifetime_against_the_boltzmann_equation():
+    """Lifetimes of single states give the mobility of the Boltzmann equation, solved on the ellipsoid, within 10 %."""
+    pores, mass, energy, n = te.OrientedInclusions("sphere", (4e-9,), 0.05, 1e-3), np.array([0.98, 0.19, 0.19]), 0.1, 20
+    c, w = np.polynomial.legendre.leggauss(n)
+    phi = (np.arange(2 * n) + 0.5) * np.pi / n
+    s = np.sqrt(1 - c[:, None] ** 2)
+    sphere = np.stack(np.broadcast_arrays(s * np.cos(phi), s * np.sin(phi), c[:, None]), -1).reshape(-1, 3)
+    share = np.repeat(w, 2 * n) / (4 * n)                                            # equal energy steps: dS/|grad E| is even
+    k = sphere * np.sqrt(2 * mass * M_E * energy * Q) / HBAR_J
+    v = HBAR_J * k / (mass * M_E)
+    q = np.linalg.norm(k[:, None] - k[None], axis=-1) + 1.0
+    element = 4 * np.pi * 1e-3 / q ** 3 * (np.sin(4e-9 * q) - 4e-9 * q * np.cos(4e-9 * q))
+    jump = pores.number * 2 * np.pi / HBAR * element ** 2 * SILICON.dos_per_valley(energy) * share
+    jump[np.diag_indices(len(k))] = 0                                                # no change of state
+    out = jump.sum(1)
+    path = np.linalg.solve(np.diag(out) - jump + out.mean() * share, v)
+    exact = np.sum(share[:, None] * v * path)
+    single = np.sum(share * np.sum(v ** 2, axis=1) * pores.lifetime_at(k, SILICON))
+    assert single == pytest.approx(exact, rel=0.1)
 
 
 @pytest.mark.parametrize("shape,dimensions", SHAPES)

@@ -36,6 +36,7 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 | `SurfaceInclusions(method="waves")` | each band scatters on its own. Where the bands of silicon cross, the rate is up to 11 % too high for a weak barrier and within 4 % for 0.2 eV. Scattering from valley to valley is left out: below 0.1 % of the golden-rule rate for a radius of 1 nm or more in silicon | rely on it for radii from about 1 nm |
 | `SurfaceInclusions(method="waves")`: large inclusions | time and memory grow quickly with the volume; an error tells you when the limit is reached | use `barrier=None` or `SphericalInclusions` |
 | `SurfaceInclusions(method="waves")`: `energy_max` so high that the valleys form one open surface | the bands cannot be divided into valleys, which gives an error | lower `energy_max` |
+| Seebeck coefficient of clean crystals below about 10¹⁹ cm⁻³, or below room temperature | [phonon drag](#phonon-drag) is missing, so the Seebeck coefficient is too small: 0.6 times the measured one in n-type silicon with 10¹⁷ cm⁻³ at 300 K | use elphbolt or Phoebe |
 | Strain, quantum confinement | not included | use another method |
 | `PolycrystalModel`: grains smaller than the mean free path, and barriers that let fast electrons pass freely | each boundary is treated on its own. Against a solution for all positions, directions and energies, with 0.15 eV and 5 nm, the conductivity is within 6 % for distances above 1.5 mean free paths and 27 % too low at two thirds of one. For thin barriers it is within 1 % in both cases | read results for such small grains as estimates |
 | `BornBoundaries` | golden rule for flat layers: $U$ must be well below $\hbar^2/mw^2$. At a quarter of that the rate is 5 to 13 % too low, at half of it about 20 %, and for thick barriers by orders of magnitude | use `PolycrystalModel`, which holds for weak and for strong barriers; the warning tells you, and `strength` gives the ratio |
@@ -73,3 +74,26 @@ only the mechanisms you list. Real samples add grain boundaries, precipitates an
 
 **Fitted factors.** `IonizedImpurities(empirical_factor=...)` is a number for one sample over the range of its data. Report it
 as a fit.
+
+## Phonon drag
+
+In a temperature gradient, phonons flow from hot to cold and push electrons along. ThermoElectric keeps the phonons in equilibrium, so its Seebeck coefficient is the diffusion part only. In n-type silicon at 300 K:
+
+| Density (cm⁻³) | Model, no drag (µV/K) | Measured (µV/K) | Ratio |
+|---|---|---|---|
+| 10¹⁷ | 665 | 1110 | 0.60 |
+| 2.2 × 10¹⁸ | 448 | 720 | 0.62 |
+| 2.7 × 10¹⁹ | 262 | 290 | 0.89 |
+
+The measurements are those of Geballe & Hull (1955), read from Fig. 1 of Zhou et al., PNAS 112, 14777 (2015), [arXiv:1508.07858](https://arxiv.org/abs/1508.07858). In that first-principles calculation, drag adds about
+500 µV/K in light doping at 300 K and 1000 µV/K at 200 K. At 10¹⁹ cm⁻³ and 300 K about 240 µV/K are left, because electrons scatter the phonons that cause it. The diffusion part
+of that calculation agrees with ThermoElectric within about 3 % from 10¹⁵ to 10¹⁸ cm⁻³, so the missing part is the drag.
+
+Nanostructures can weaken drag. At 300 K it comes almost entirely from phonons with mean free paths above 1 µm, according to the same calculation, and grain boundaries and pores stop many of these.
+
+Two codes calculate drag from first principles, by solving the Boltzmann equations of electrons and phonons together. Both need the bands, the force constants and the electron–phonon coupling from other programs first.
+
+| Code | Language, license | Input |
+|---|---|---|
+| [elphbolt](https://github.com/nakib/elphbolt), [npj Comput. Mater. 8, 28 (2022)](https://arxiv.org/abs/2109.08547) | Fortran, GPL-3.0 | Quantum Espresso with EPW, and third-order force constants |
+| [Phoebe](https://github.com/phoebe-team/phoebe) from version 1.1, `appName = "coupledTransport"`, which its authors call a beta feature | C++, MIT | Quantum Espresso, and force constants from phono3py or ShengBTE |

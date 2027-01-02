@@ -96,6 +96,14 @@
    :members:
 ```
 
+## Generators
+
+```{eval-rst}
+.. automodule:: ThermoElectric.device
+   :members:
+   :inherited-members:
+```
+
 ## Filtering, porosity and fitting
 
 ```{eval-rst}

@@ -29,6 +29,9 @@
 - Hall effect in a weak field: `hall_coefficient`, `hall_factor`, `hall_mobility` and `hall_density` of every result of `TransportModel`, for elongated and nonparabolic valleys, and for polar
   optical phonons, which have no relaxation time. `TransportModel.density_from_hall` turns a measured Hall density into the true density. `TwoBandResult` and `combine_bands` add
   electrons and holes. `TabulatedBand` takes a `hall_mass`, and `FullBand` calculates it from the energy surfaces.
+- `Leg` and `Couple`: efficiency, power, voltage and temperatures of a generator, one leg or an n-p pair, with properties that change along the leg, and electrical and thermal contact
+  resistances. `Leg.from_result` takes a calculated material. `Leg.efficiency_limit`, `constant_property_efficiency` and `device_zt` compare a device with its material.
+  `examples/silicon_generator.py` follows silicon with pores from scattering rates to watts.
 - `PorousLattice`: lattice thermal conductivity of a crystal with pores of the shapes that also scatter electrons, and of films with holes,
   from a closed formula or from a random walk of phonons that solves the Boltzmann equation for a periodic array.
 - Closely packed pores: `PorousLattice(array="hexagonal")` and `"fcc"`, and `method="walk"` for `suppression` and `conductivity`, which follows phonons through the

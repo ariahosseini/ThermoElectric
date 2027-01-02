@@ -65,6 +65,7 @@
   with the angle between the group velocities.
 - `form_factor` and `BornInclusions`: prisms with a right-angled base (`"right prism"`). `form_factor` also takes long pores.
 - README: a figure that compares spherical, cylindrical, cubic and prismatic pores of the same volume.
+- [Phonon drag](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/limits.md#phonon-drag), which the package leaves out: when it matters, and which codes calculate it.
 
 ### Changed
 

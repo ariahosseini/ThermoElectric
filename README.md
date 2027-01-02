@@ -87,8 +87,13 @@ meet pores and inclusions of a given shape, size and barrier. It can take over t
 | [AMSET](https://hackingmaterials.lbl.gov/amset/) | first-principles rates for acoustic, polar optical and piezoelectric phonons and ionized impurities | no; one constant mean free path |
 | [ElecTra](https://arxiv.org/abs/2208.00745) (MATLAB) | full bands with phonon, impurity and alloy scattering | not described |
 | [LanTraP](https://arxiv.org/abs/1806.08888) (MATLAB) | full bands with a constant mean free path or a rate that follows the density of states | not described |
-| [Phoebe](https://www.osti.gov/servlets/purl/1979473) (C++) | electron–phonon and phonon–phonon scattering from first principles | not described; one length for boundaries |
+| [Phoebe](https://www.osti.gov/servlets/purl/1979473) (C++) | electron–phonon and phonon–phonon scattering from first principles; phonon drag as a beta feature | not described; one length for boundaries |
+| [elphbolt](https://arxiv.org/abs/2109.08547) (Fortran) | electrons and phonons that drag each other along, from first principles | not described; nanowires, ribbons and films |
 | [OpenBTE](https://arxiv.org/abs/2106.02764) | heat carried by phonons through porous structures | yes, for phonons, on a mesh and for any geometry. ThermoElectric [does this](#heat-carried-by-the-lattice) for simple shapes, together with the electrons |
+
+**Phonon drag is not in ThermoElectric.** Phonons that flow from hot to cold push electrons along, which raises the Seebeck coefficient. This matters most in clean, lightly doped crystals and below room
+temperature ([when to expect it](https://github.com/ariahosseini/ThermoElectric/blob/master/docs/limits.md#phonon-drag)). If you need it, use [elphbolt](https://github.com/nakib/elphbolt) or the coupled solver of
+[Phoebe](https://github.com/phoebe-team/phoebe). Both are programs of their own, not Python libraries. They start from first-principles calculations of the electrons, the phonons and the coupling between them.
 
 Polar optical phonons, which matter in compounds such as GaAs and PbTe, are also [included](#polar-optical-phonons), and solved without assuming a relaxation time.
 

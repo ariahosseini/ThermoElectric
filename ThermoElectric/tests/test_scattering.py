@@ -143,8 +143,8 @@ def test_alloy_rate_is_scattering_by_random_cells():
 # ---------------------------------------------------------------- inclusions and boundaries
 def test_hard_sphere_limits():
     r = 4e-9
-    assert sphere_cross_section(1e-4 / r, None, r) == pytest.approx(4 * np.pi * r ** 2, rel=1e-3)
-    assert sphere_cross_section(200 / r, None, r) == pytest.approx(np.pi * r ** 2, rel=0.01)
+    assert sphere_cross_section(1e-4 / r, None, r) == pytest.approx(4 * np.pi * r ** 2, rel=1e-3, abs=0)
+    assert sphere_cross_section(200 / r, None, r) == pytest.approx(np.pi * r ** 2, rel=0.01, abs=0)
 
 
 def test_hard_cylinder_short_wavelength_limit():
@@ -154,7 +154,7 @@ def test_hard_cylinder_short_wavelength_limit():
 
 def test_high_barrier_tends_to_a_hard_wall():
     k, r = 1e9, 4e-9
-    assert sphere_cross_section(k, -1e24, r) == pytest.approx(sphere_cross_section(k, None, r), rel=2e-3)
+    assert sphere_cross_section(k, -1e24, r) == pytest.approx(sphere_cross_section(k, None, r), rel=2e-3, abs=0)
     assert cylinder_cross_section(k, -1e24, r) == pytest.approx(cylinder_cross_section(k, None, r), rel=2e-3)
 
 
@@ -176,7 +176,7 @@ def test_weak_cylinder_equals_two_dimensional_born():
     q = 2 * k * np.sin(theta / 2)
     f = 2 * np.pi * r * j1(q * r) / q
     born = (m * u * Q / HBAR_J ** 2) ** 2 / (2 * np.pi * k) * np.sum((1 - np.cos(theta)) * f ** 2) * (theta[1] - theta[0])
-    assert cylinder_cross_section(k, k ** 2 - 2 * m * u * Q / HBAR_J ** 2, r) == pytest.approx(born, rel=1e-3)
+    assert cylinder_cross_section(k, k ** 2 - 2 * m * u * Q / HBAR_J ** 2, r) == pytest.approx(born, rel=1e-3, abs=0)
 
 
 @pytest.mark.parametrize("shape, dimensions, volume", [

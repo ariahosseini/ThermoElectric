@@ -12,6 +12,9 @@ over or through it, and exchange energy with the lattice before they meet the ne
    .. math:: K(E) = \frac{D\,\langle|v_n|\rangle}{2}\,
              \frac{\bar{\mathcal T}}{1-\bar{\mathcal T}}\left(-\frac{\partial f}{\partial E}\right)
 
+   This holds if electrons arrive from random directions. A barrier that lets most electrons pass stops mainly those that fly
+   almost along it and carry little current. The Boltzmann equation around one boundary corrects K for this (:func:`_resistance`).
+
    Collisions inside a barrier of width w add the resistance w / G_b - w / G to 1 / K. G_b is the conductance of the crystal at
    the kinetic energy that electrons have left in the barrier.
 
@@ -28,6 +31,7 @@ Without energy exchange this is a sum of resistances at each energy, 1/G + 1/(K 
 resistances for all electrons together, and the grain keeps its own Seebeck coefficient.
 """
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 from numpy.polynomial.legendre import leggauss
@@ -44,6 +48,8 @@ EDGE = 2.5                  # how far electrons reach into the edges of a barrie
 SLICE = 0.125e-9            # m; the same for a barrier from Poisson's equation, or longer if it is wider than 200 of them
 FLAT = 1e-3                 # eV; such a barrier ends where the bands of the grain are bent by less than this
 TINY = 1e-14                # smallest conductance kept, relative to the largest
+DIRECTIONS = 32             # of electrons that fly to a boundary, for each orientation of the valleys
+ORIENTATIONS = 4
 
 
 @dataclass(frozen=True)
@@ -119,28 +125,40 @@ class GrainBarrier:
 
         ``added`` is a resistance in units of that of a contact which lets every electron pass: T becomes T / (1 + added T).
         """
-        if not isinstance(band, EllipsoidalBand):
-            raise ValueError("GrainBarrier needs an EllipsoidalBand; for others pass an object with transmission(band, energy)")
-        e = np.maximum(np.atleast_1d(np.asarray(energy, dtype=float)), 1e-9)
-        heights, thickness = self.profile()
         node, weight = leggauss(order)
         share, weight = (node + 1) / 2, weight / 2              # share of the energy in the motion across, even over the flux
-        total = _gamma(band, e)[:, None]
-        along = total * (1 - share)                             # part in the motion along the boundary, which is conserved
+        _check(band)
         inverse, flux = normal_masses(band)
-        passed = np.zeros(e.size)
-        for one, part in zip(inverse, flux / flux.sum()):
+        passed = np.einsum("emc,m,c->e", self._pass(band, energy, np.sqrt(share), inverse), flux / flux.sum(), weight)
+        out = 1 - self.coverage * (1 - passed / (1 + added * passed))
+        return out if np.ndim(energy) else float(out[0])
+
+    def transmission_by_direction(self, band, energy, cosine, inverse_mass):
+        """Probability to pass for every energy, orientation of the valley and direction of flight: an array with three axes.
+
+        ``inverse_mass`` belongs to the motion across the boundary, in electron masses. ``cosine`` squared is the share of the
+        energy in this motion, so in a spherical valley ``cosine`` is that of the angle to the normal.
+        """
+        return 1 - self.coverage * (1 - self._pass(band, energy, cosine, inverse_mass))
+
+    def _pass(self, band, energy, cosine, inverse_mass):
+        """The same from the wave equation alone, for a boundary that the barrier covers completely."""
+        _check(band)
+        e = np.maximum(np.atleast_1d(np.asarray(energy, dtype=float)), 1e-9)
+        heights, thickness = self.profile()
+        total = _gamma(band, e)[:, None]
+        along = total * (1 - cosine ** 2)                       # part in the motion along the boundary, which is conserved
+        passed = np.empty((e.size, len(inverse_mass), cosine.size))
+        for i, one in enumerate(inverse_mass):
             scale = 2 * M_E * Q / (one * HBAR_J ** 2)           # k^2 per eV for the mass across the boundary
-            outside = np.sqrt(scale * total * share)
+            outside = np.sqrt(scale * total) * cosine
             wave, slope = np.ones(along.shape, dtype=complex), 1j * outside
             for v in heights[::-1]:                             # from the transmitted wave back to the incoming one
                 inside = np.sqrt(scale * (_gamma(band, e - v)[:, None] - along) + 1e-3j)
                 c, s = np.cos(inside * thickness), np.sin(inside * thickness)
                 wave, slope = wave * c - slope * s / inside, slope * c + wave * inside * s
-            passed += part * (4 / np.abs(wave + slope / (1j * outside)) ** 2 @ weight)
-        passed = np.clip(passed, 0, 1)
-        out = 1 - self.coverage * (1 - passed / (1 + added * passed))
-        return out if np.ndim(energy) else float(out[0])
+            passed[:, i] = np.clip(4 / np.abs(wave + slope / (1j * outside)) ** 2, 0, 1)
+        return passed
 
 
 @dataclass(frozen=True)
@@ -254,6 +272,58 @@ def _normal_speed(band):
     return normal_masses(band)[1].sum() * np.sqrt(band.conductivity_mass) if isinstance(band, EllipsoidalBand) else 1.0
 
 
+def _check(band):
+    if not isinstance(band, EllipsoidalBand):
+        raise ValueError("GrainBarrier needs an EllipsoidalBand; for others pass an object with transmission(band, energy)")
+
+
+def _masses(band):
+    return (band.longitudinal_mass, band.transverse_mass) if isinstance(band, EllipsoidalBand) else (1.0, 1.0)
+
+
+@lru_cache(maxsize=32)
+def _flights(longitudinal, transverse):
+    """Flight to a boundary: cosines, their weights, inverse masses across it, speeds across it over the total speed, all weights,
+    and the inverse lengths k over which the crystal evens out the directions, times the mean free path.
+
+    k follows from the mean of x^2 / (1 - k^2 x^2) = 0, where x are the speeds. These are the eigenvalues 1 / k^2 of x^2 in the
+    space orthogonal to x.
+    """
+    c, w = leggauss(DIRECTIONS)
+    cosine, part = (c + 1) / 2, w / 2
+    number = ORIENTATIONS if longitudinal != transverse else 1
+    c, w = leggauss(2 * number)
+    c, w = c[number:], w[number:]
+    inverse = c ** 2 / longitudinal + (1 - c ** 2) / transverse
+    speed = (np.sqrt(3 * inverse / (1 / longitudinal + 2 / transverse))[:, None] * cosine).ravel()
+    weight = (w[:, None] * part).ravel()
+    along = np.sqrt(weight) * speed
+    other = np.linalg.svd((along / np.linalg.norm(along))[None])[2][1:]
+    return cosine, part, inverse, speed, weight, 1 / np.sqrt(np.linalg.eigvalsh((other * speed ** 2) @ other.T))
+
+
+def _resistance(band, passed):
+    r"""Resistance of a boundary with the probabilities ``passed`` (energy, orientation, direction), times D v (-df/dE) / 3.
+
+    The Boltzmann equation at one energy around a single boundary, with collisions that send electrons in all directions. In front
+    of the boundary, electrons with the speed x across it (negative: away from it) depart from equilibrium by
+
+    .. math:: \psi = a - z + x + \sum_k A_k \frac{e^{kz}}{1 + k x}
+
+    with z in mean free paths, and behind it by the same with the opposite sign. At the boundary, those who leave were reflected
+    or have passed: psi(-x) = (1 - 2 T) psi(x). This fixes a and all A. The boundary adds the resistance of 2 a mean free paths.
+    """
+    _, _, _, x, _, k = _flights(*_masses(band))
+    passed = np.clip(passed.reshape(len(passed), -1), 1e-300, 1 - 1e-12)
+    kx = np.outer(x, k)
+    system = np.empty((len(passed), x.size, x.size))
+    system[:, :, 0] = 2 * passed
+    system[:, :, 1:] = 2 * kx / (1 - kx ** 2) + 2 * passed[:, :, None] / (1 + kx)
+    size = np.abs(system).max(axis=1, keepdims=True)
+    found = np.linalg.solve(system / size, 2 * ((1 - passed) * x)[:, :, None])
+    return 2 * found[:, 0, 0] / size[:, 0, 0]
+
+
 @dataclass(frozen=True)
 class GrainEquation:
     """The equation of a grain between two boundaries on a grid of energies, from :meth:`PolycrystalModel.equation`.
@@ -346,7 +416,7 @@ class PolycrystalModel:
         Mean distance between two boundaries along the current, from the middle of one barrier to the middle of the next, m.
     boundary : GrainBarrier, GrainLayer or callable
         The barrier, or a function of the carrier state that returns one. A :class:`GrainLayer` calculates it. An object with
-        ``transmission(band, energy)`` works too.
+        ``transmission(band, energy)`` works too; its probability then holds for all directions.
     energy_exchange : bool
         Let electrons exchange energy with phonons on their way through a grain. The mechanisms of ``model`` that define
         ``exchange`` do this: intervalley and polar optical phonons. Without it, every electron keeps its energy through the whole
@@ -359,22 +429,27 @@ class PolycrystalModel:
         Share of the temperature difference that falls at the boundaries instead of inside the grains: R k / (L + R k), with the
         thermal boundary resistance R and the thermal conductivity k of the grains. It raises the Seebeck coefficient only; the
         electronic thermal conductivity is calculated without it.
+    directions : {"all", "random"}
+        How electrons arrive at a boundary. "all" solves the Boltzmann equation for all directions around one boundary. "random"
+        takes every direction as equally likely, the textbook formula, which makes weak barriers and fast electrons lose too much.
 
     Notes
     -----
-    Directions of flight are taken as random when an electron meets a boundary. The tests compare this with a solution that
-    resolves the angles.
+    Both choices treat each boundary on its own and the grain as diffusive. The tests compare this with a solution that
+    resolves the directions in the whole grain, and with exchange of energy.
     """
 
     def __init__(self, model, grain_size, boundary, energy_exchange=True, boundary_temperature_drop=0.0,
-                 barrier_collisions=True):
+                 barrier_collisions=True, directions="all"):
         if grain_size <= 0:
             raise ValueError("grain_size must be positive")
         if not 0 <= boundary_temperature_drop < 1:
             raise ValueError("boundary_temperature_drop must be at least 0 and below 1")
+        if directions not in ("all", "random"):
+            raise ValueError("directions must be 'all' or 'random'")
         self.model, self.grain_size, self.boundary = model, grain_size, boundary
         self.energy_exchange, self.boundary_temperature_drop = energy_exchange, boundary_temperature_drop
-        self.barrier_collisions = barrier_collisions
+        self.barrier_collisions, self.directions = barrier_collisions, directions
 
     def _grain(self, state):
         """Energies, weights and the conductance of the grain on the coarser grid.
@@ -392,13 +467,21 @@ class PolycrystalModel:
         """Conductance of one boundary at each energy."""
         found, band = self.boundary if hasattr(self.boundary, "transmission") else self.boundary(state), state.band
         open_contact = state.dos[::STEP] * _normal_speed(band) * state.velocity[::STEP] / 4
-        added = {}
+        mean = lambda **collisions: np.clip(found.transmission(band, energy, **collisions), 1e-300, 1 - 1e-12)
+        passed = mean()
+        alone = total = (1 - passed) / passed                                                 # times that of an open contact
         if self.barrier_collisions and hasattr(found, "collisions"):
             flux = weight * (state.dos * state.velocity * state.window)[::STEP]
-            conductance = _conductance(band, energy, inside, flux)
-            added["added"] = open_contact * found.collisions(band, energy, conductance)
-        passed = np.clip(found.transmission(band, energy, **added), 0, 1 - 1e-12)
-        out = weight * state.window[::STEP] * open_contact * passed / (1 - passed)
+            added = open_contact * found.collisions(band, energy, _conductance(band, energy, inside, flux))
+            total = 1 / mean(added=added) - 1
+        if self.directions == "all":                                   # the resistance of collisions inside the barrier is added
+            cosine, _, inverse, *_ = _flights(*_masses(band))
+            if hasattr(found, "transmission_by_direction"):
+                passed = found.transmission_by_direction(band, energy, cosine, inverse)
+            else:
+                passed = np.broadcast_to(passed[:, None, None], (energy.size, inverse.size, cosine.size))
+            total = total - alone + 3 / 4 * _normal_speed(band) * _resistance(band, passed)
+        out = weight * state.window[::STEP] * open_contact / total
         return np.maximum(out, TINY * inside.max() / self.grain_size)
 
     def _exchange(self, state, energy, weight):
@@ -437,8 +520,9 @@ class PolycrystalModel:
 
         .. math:: \frac{1}{\tau_\mathrm{eff}}=\frac{1}{\tau}+\frac{1}{\tau_b},\qquad \tau_\mathrm{eff}=\tau\frac{J(E)}{J_0(E)}
 
-        If electrons keep their energy (``energy_exchange=False``), a spherical band gives 1/tau_b = (4/3) (v/L) (1 - T)/T with
-        the share T of electrons that pass. Otherwise tau_b describes this crystal at this temperature and density only.
+        If electrons keep their energy (``energy_exchange=False``), tau_b depends only on the band, the barrier and the distance
+        L. With random directions, a spherical band gives 1/tau_b = (4/3) (v/L) (1 - T)/T with the share T of electrons that pass.
+        With exchange, tau_b describes this crystal at this temperature and density only.
 
         tau_eff gives the conductivity and the Seebeck coefficient of :meth:`solve`, also in another Boltzmann code that takes
         a lifetime at each energy. It does not give the heat that electrons conduct: a temperature gradient needs other lifetimes.

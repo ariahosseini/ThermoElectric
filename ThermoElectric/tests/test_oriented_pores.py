@@ -183,7 +183,7 @@ def test_impenetrable_pores_of_random_orientation(shape, dimensions):
     exact = {"sphere": 4 * np.pi * R ** 2, "box": 2 * (LX * LY + LY * LZ + LX * LZ), "cylinder": 2 * np.pi * R * (R + LZ),
              "prism": LX * LY + (LX + 2 * np.hypot(LX / 2, LY)) * LZ,
              "right prism": LX * LY + (LX + LY + np.hypot(LX, LY)) * LZ}[shape]
-    assert surface == pytest.approx(exact, rel=1e-4)
+    assert surface == pytest.approx(exact, rel=1e-4, abs=0)
     expected = te.ConvexPores(pores.volume / exact, 0.05, valley="sphere").rate(s)
     np.testing.assert_allclose(pores.valley_rates(s).mean((0, 1)), expected, rtol=1e-4)
 

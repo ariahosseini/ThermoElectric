@@ -197,13 +197,79 @@ def test_strength_of_a_curved_barrier():
 
 
 def test_random_directions_hold_for_high_barriers_only():
-    """PolycrystalModel lets electrons arrive from random directions. Weak barriers stop only those that fly along them."""
+    """The textbook formula lets electrons arrive from random directions. Weak barriers stop only those that fly along them."""
     golden, exact, random = boundary_rates(te.GrainBarrier(0.15, 5e-9), 0.1)
     assert random == pytest.approx(exact, rel=0.02)
     assert golden < 0.02 * exact
     golden, exact, random = boundary_rates(te.GrainBarrier(0.05, 0.5e-9), 0.1)
     assert golden == pytest.approx(exact, rel=0.04)
     assert 1.5 * exact < random < 3 * exact
+
+
+# ---------------------------------------------------------------- all directions in PolycrystalModel
+def added_by_boundaries(band, boundary, size=100e-9, path=10e-9, **options):
+    """Energies and the inverse mean free path that PolycrystalModel adds at each, without exchange of energy."""
+    model = te.TransportModel(te.Material("test", band, 12.0), te.GrainBoundaries(path))
+    options = {"energy_exchange": False, "barrier_collisions": False} | options
+    energy, _, lifetime = te.PolycrystalModel(model, size, boundary, **options).lifetimes(300, 1e25)
+    state = model.state(300, 1e25)
+    return energy, 1 / (lifetime * np.interp(energy, state.energy, state.velocity))
+
+
+@pytest.mark.parametrize("height, width", [(0.05, 0.5e-9), (0.15, 0.5e-9), (0.3, 2e-9), (0.15, 5e-9)])
+def test_polycrystal_against_the_boltzmann_equation(height, width):
+    """A solution for all positions and directions, for boundaries that are far apart compared with the mean free path."""
+    barrier = te.GrainBarrier(height, width)
+    energy, ours = added_by_boundaries(SPHERE, barrier)
+    for i in np.searchsorted(energy, (0.05, 0.1, 0.2)):
+        assert ours[i] == pytest.approx(boltzmann_rate(lambda mu, e=energy[i]: reflection(barrier, e * mu ** 2), 10e-9, 100e-9),
+                                        rel=3e-3)
+
+
+@pytest.mark.parametrize("band", [SPHERE, te.silicon().band])
+def test_polycrystal_has_the_golden_rule_as_its_limit(band):
+    """Weak barriers give the golden rule, also in the valleys of silicon. Random directions give about four times as much."""
+    barrier, s = te.GrainBarrier(0.001, 0.1e-9), te.carrier_state(te.Material("test", band, 12.0), 300, 1e25)
+    golden = te.BornBoundaries(100e-9, barrier).rate(s)[1:] / s.velocity[1:]
+    for directions, low, high in (("all", 0.998, 1.001), ("random", 3.5, 4.2)):
+        energy, ours = added_by_boundaries(band, barrier, directions=directions)
+        here = (energy > 0.03) & (energy < 0.4)
+        ratio = ours[here] / np.interp(energy[here], s.energy[1:], golden)
+        assert low < ratio.min() and ratio.max() < high
+
+
+class Passes:
+    """A boundary with the same probability to pass in all directions."""
+
+    def __init__(self, share):
+        self.share = share
+
+    def transmission(self, band, energy):
+        return np.full(energy.shape, self.share)
+
+
+def test_limits_of_the_correction():
+    """Opaque boundaries send electrons back in all directions: no correction. Weak ones: 3/2 (Mayadas & Shatzkes), not 4/3."""
+    c, w = np.polynomial.legendre.leggauss(40)
+    for band in (SPHERE, te.silicon().band, te.EllipsoidalBand(0.26, 0.26 * (1 + 1e-6), 6)):
+        inverse = (c ** 2 / band.longitudinal_mass + (1 - c ** 2) / band.transverse_mass)        # for all orientations
+        weak = 9 / 8 * (w @ inverse ** 1.5) * (w @ inverse ** 0.5) / (w @ inverse) ** 2
+        for passed, factor in ((1e-4, 1), (1 - 1e-4, weak)):
+            ours, random = (added_by_boundaries(band, Passes(passed), directions=x)[1][50] for x in ("all", "random"))
+            assert ours / random == pytest.approx(factor, rel=1e-3)
+
+
+def test_options_and_other_bands():
+    model, barrier, silicon = te.bulk_silicon_model(), te.GrainBarrier(0.1, 2e-9, coverage=0.7), te.silicon().band
+    with pytest.raises(ValueError, match="directions"):
+        te.PolycrystalModel(model, 50e-9, barrier, directions="some")
+    with pytest.raises(ValueError, match="EllipsoidalBand"):
+        barrier.transmission_by_direction(object(), 0.1, np.array([0.5]), np.array([1.0]))
+    # the average over directions, each with its share of the flux, is the usual probability
+    (c, w), (inverse, flux), e = np.polynomial.legendre.leggauss(40), normal_masses(silicon), np.array([0.05, 0.12, 0.3])
+    passed = barrier.transmission_by_direction(silicon, e, np.sqrt((c + 1) / 2), inverse)
+    mean = np.einsum("emc,m,c->e", passed, flux / flux.sum(), w / 2)
+    np.testing.assert_allclose(mean, barrier.transmission(silicon, e, order=40))
 
 
 def test_warning_coverage_and_layers():

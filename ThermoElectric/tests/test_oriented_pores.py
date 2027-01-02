@@ -90,7 +90,7 @@ def test_lifetime_is_the_surface_integral_of_the_paper(shape, dimensions):
         cosine = v @ v0 / (np.linalg.norm(v, axis=-1) * np.linalg.norm(v0))
         element = np.abs(paper(shape, k - final)) ** 2
         rate = pores.number / (4 * np.pi ** 2 * HBAR) * np.sum(element / slope * (1 - cosine) * surface)
-        assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-3)
+        assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-3, abs=0)
 
 
 @pytest.mark.parametrize("shape,dimensions", SHAPES[1:])
@@ -108,7 +108,7 @@ def test_lifetime_of_long_pores_is_a_line_integral(shape, dimensions):
     cosine = v @ v0 / (np.linalg.norm(v, axis=1) * np.linalg.norm(v0))
     element = np.abs(paper("long " + shape, k - final + [0, 0, 1e-9])) ** 2
     rate = pores.number / (2 * np.pi * HBAR) * np.sum(element / slope * (1 - cosine) * line)
-    assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-5)
+    assert pores.lifetime_at(k, SILICON) == pytest.approx(1 / rate, rel=1e-5, abs=0)
     assert np.isinf(pores.lifetime_at([0, 0, 5e8], SILICON))                        # moves along the pore
 
 
